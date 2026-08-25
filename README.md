@@ -469,7 +469,6 @@ LAN, use Radmin VPN ou um túnel em vez do IP local.
 
 O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
-## Créditos
 
 A captura de áudio por processo tomou como referência o
 [win-capture-audio](https://github.com/bozbez/win-capture-audio) e o
