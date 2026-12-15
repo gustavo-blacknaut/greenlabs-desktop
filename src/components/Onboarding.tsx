@@ -1,38 +1,43 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import AvisoServidor from '@/components/AvisoServidor';
 import { normalizarServidor } from '@/lib/format';
 import { SALA_PADRAO } from '@/lib/preferences';
 
 interface Props {
-  /** Recebe os tres ja limpos e com o servidor normalizado. */
-  aoConcluir(dados: { nome: string; servidor: string; sala: string }): void;
+  /** Recebe os campos ja limpos e com o servidor normalizado. */
+  aoConcluir(dados: { nome: string; servidor: string; sala: string; senha: string }): void;
 }
 
 /**
- * Primeira abertura: nome, servidor e sala.
+ * Primeira abertura: nome, servidor, sala e senha opcional.
  *
  * Gravar as preferencias NAO acontece aqui - quem faz e o App, pelo
- * usePreferences. Antes esta tela escrevia direto no localStorage com quatro
- * setItem na mao, em paralelo ao estado do React, e as duas coisas saiam de
- * sincronia.
+ * usePreferences.
  */
 export default function Onboarding({ aoConcluir }: Props) {
   const [nome, setNome] = useState('');
   const [servidor, setServidor] = useState('');
   const [sala, setSala] = useState(SALA_PADRAO);
+  const [senha, setSenha] = useState('');
 
   const podeComecar = nome.trim().length > 0 && servidor.trim().length > 0;
 
-  const concluir = () => {
+  const concluir = (evento?: FormEvent) => {
+    evento?.preventDefault();
     const url = normalizarServidor(servidor);
     if (!url || !nome.trim()) return;
-    aoConcluir({ nome: nome.trim(), servidor: url, sala: sala.trim() || SALA_PADRAO });
+    aoConcluir({
+      nome: nome.trim(),
+      servidor: url,
+      sala: sala.trim() || SALA_PADRAO,
+      senha: senha.trim(),
+    });
   };
 
   return (
     <div className="onboarding">
-      <div className="onboarding-card">
+      <form className="onboarding-card" onSubmit={concluir}>
         <div className="onboarding-head">
           <img src="./logo.png" alt="GreenLabs" className="onboarding-logo" />
           <h2>Bem-vindo ao GreenLabs</h2>
@@ -68,6 +73,17 @@ export default function Onboarding({ aoConcluir }: Props) {
           </label>
         </div>
 
+        <label>
+          Senha da sala (opcional)
+          <input
+            type="password"
+            value={senha}
+            onChange={(evento) => setSenha(evento.target.value)}
+            placeholder="Deixe vazio se a sala for aberta"
+            autoComplete="off"
+          />
+        </label>
+
         <AvisoServidor />
 
         <p className="hint">
@@ -80,10 +96,10 @@ export default function Onboarding({ aoConcluir }: Props) {
           ) : null}
         </p>
 
-        <button className="primary full-btn" disabled={!podeComecar} onClick={concluir}>
+        <button type="submit" className="primary full-btn" disabled={!podeComecar}>
           Começar
         </button>
-      </div>
+      </form>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { MouseEvent as ReactMouseEvent } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import ConnectionTab from '@/components/config/ConnectionTab';
 import HostTab from '@/components/config/HostTab';
@@ -21,8 +21,11 @@ export interface PropsDaConfiguracao {
   aoMudarServidor(valor: string): void;
   sala: string;
   aoMudarSala(valor: string): void;
+  senha: string;
+  aoMudarSenha(valor: string): void;
   qualidadeId: string;
   aoMudarQualidade(id: string): void;
+  ehMobile: boolean;
 
   processos: ProcessoEmExecucao[];
   hospedagem: UsoDeHospedagem;
@@ -48,6 +51,14 @@ export default function ConfigModal(props: PropsDaConfiguracao) {
 
   const [aba, setAba] = useState<Aba>('conexao');
 
+  useEffect(() => {
+    const aoTeclar = (evento: KeyboardEvent) => {
+      if (evento.key === 'Escape') aoFechar();
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [aoFechar]);
+
   // A aba Hospedar so existe dentro do Electron: no navegador nao ha como abrir
   // porta, e mostrar um botao que nunca funciona e pior que nao mostrar.
   const podeHospedar = dentroDoElectron();
@@ -62,7 +73,13 @@ export default function ConfigModal(props: PropsDaConfiguracao) {
 
   return (
     <div className="picker-overlay" onClick={aoFechar}>
-      <div className="picker-modal" onClick={naoPropagar}>
+      <div
+        className="picker-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Configuração"
+        onClick={naoPropagar}
+      >
         <div className="modal-head">
           <div className="modal-head-text">
             <span className="modal-head-icon">
@@ -110,8 +127,11 @@ export default function ConfigModal(props: PropsDaConfiguracao) {
               aoMudarServidor={aoMudarServidor}
               sala={sala}
               aoMudarSala={aoMudarSala}
+              senha={props.senha}
+              aoMudarSenha={props.aoMudarSenha}
               qualidadeId={props.qualidadeId}
               aoMudarQualidade={props.aoMudarQualidade}
+              ehMobile={props.ehMobile}
               processos={props.processos}
               aoSalvarComoPadrao={() => aoSalvarComoPadrao(servidor, sala)}
               aoRestaurarFabrica={props.aoRestaurarFabrica}

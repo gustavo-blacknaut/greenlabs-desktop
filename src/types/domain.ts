@@ -79,11 +79,23 @@ export const ID_DO_SFU = 'sfu';
 // servidor em Go e os clientes em C++ e Android leem exatamente estes. Trocar
 // `description` por `sdp` derrubaria a chamada com todos eles.
 
+export type EstadoDeConexao = 'desconectado' | 'conectando' | 'conectado' | 'reconectando';
+
 /** O que sai daqui para o servidor. */
 export type MensagemEnviada =
-  | { type: 'join'; roomId: string; name: string }
-  | { type: 'offer'; to: IdDePar; description: RTCSessionDescription | null }
-  | { type: 'answer'; to: IdDePar; description: RTCSessionDescription | null }
+  | { type: 'join'; roomId: string; name: string; password?: string }
+  | {
+      type: 'offer';
+      to: IdDePar;
+      description: RTCSessionDescription | null;
+      sdp?: RTCSessionDescription | null;
+    }
+  | {
+      type: 'answer';
+      to: IdDePar;
+      description: RTCSessionDescription | null;
+      sdp?: RTCSessionDescription | null;
+    }
   | { type: 'ice'; to: IdDePar; candidate: RTCIceCandidate }
   | { type: 'ping'; timestamp: number; rtt: number }
   | {

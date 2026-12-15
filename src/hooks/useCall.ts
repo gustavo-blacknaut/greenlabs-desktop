@@ -16,6 +16,7 @@ import { desempatarNomes, normalizarServidor } from '@/lib/format';
 import { lerMensagem } from '@/types/schemas';
 import {
   ID_DO_SFU,
+  type EstadoDeConexao,
   type IdDeCartao,
   type IdDePar,
   type MensagemEnviada,
@@ -46,13 +47,17 @@ export interface OpcoesDaChamada {
 
 export interface Chamada {
   conectado: boolean;
+  estadoConexao: EstadoDeConexao;
+  modoSfu: boolean;
+  erroConexao: string;
+  limparErroConexao(): void;
   pingMs: number;
   pingsDaSala: Record<IdDePar, number>;
   participantes: Participante[];
   transmissoes: Transmissao[];
   ativaId: IdDeCartao | null;
 
-  conectar(servidor: string, sala: string): void;
+  conectar(servidor: string, sala: string, senha?: string): void;
   desconectar(): void;
 
   publicar(
@@ -62,6 +67,7 @@ export interface Chamada {
     qualidade: PerfilDeQualidade,
   ): Promise<IdDeCartao>;
   encerrar(id: IdDeCartao): Promise<void>;
+  definirMicrofone(track: MediaStreamTrack | null, stream?: MediaStream | null): Promise<void>;
 
   /**
    * Anexa uma faixa a uma transmissao que ja esta no ar, e renegocia.
@@ -78,8 +84,23 @@ export interface Chamada {
   alternarOculta(id: IdDeCartao): void;
 }
 
+const CODIGOS_REJEICAO_WS = new Set([1008, 1013, 4001, 4003, 4004]);
+
+function mensagemDeRejeicaoWs(codigo: number, motivo?: string): string {
+  const texto = motivo?.trim();
+  if (texto) return texto;
+  if (codigo === 1013) return 'A sala está cheia. Tente novamente mais tarde.';
+  if (codigo === 1008 || codigo === 4001 || codigo === 4003) {
+    return 'Senha incorreta ou acesso recusado pela sala.';
+  }
+  return 'Conexão recusada pelo servidor.';
+}
+
 export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Chamada {
   const [conectado, setConectado] = useState(false);
+  const [estadoConexao, setEstadoConexao] = useState<EstadoDeConexao>('desconectado');
+  const [modoSfuAtivo, setModoSfuAtivo] = useState(false);
+  const [erroConexao, setErroConexao] = useState('');
   const [pingMs, setPingMs] = useState(0);
   const [pingsDaSala, setPingsDaSala] = useState<Record<IdDePar, number>>({});
   const [participantes, setParticipantes] = useState<Participante[]>([]);
@@ -91,18 +112,20 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
   const pares = useRef(new Map<IdDePar, RTCPeerConnection>());
   const nomesRemotos = useRef(new Map<IdDePar, string>());
   const metaRemota = useRef(new Map<IdDeCartao, MetaDeTransmissao>());
+  const audiosRemotos = useRef(new Map<IdDeCartao, HTMLAudioElement>());
   const locais = useRef<Transmissao[]>([]);
+  const micLocal = useRef<{ track: MediaStreamTrack; stream: MediaStream } | null>(null);
   const modoSfu = useRef(false);
   const intervaloDePing = useRef<ReturnType<typeof setInterval> | null>(null);
   const ultimoRtt = useRef(0);
   const candidatosPendentes = useRef(new Map<IdDePar, RTCIceCandidateInit[]>());
-  const dadosDaConexao = useRef<{ servidor: string; sala: string } | null>(null);
+  const dadosDaConexao = useRef<{ servidor: string; sala: string; senha?: string } | null>(null);
   const desconexaoManual = useRef(false);
   const tentativasDeReconexao = useRef(0);
   const timerDeReconexao = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const conectarRef = useRef<(servidor: string, sala: string, reconexao?: boolean) => void>(
-    () => {},
-  );
+  const conectarRef = useRef<
+    (servidor: string, sala: string, senha?: string, reconexao?: boolean) => void
+  >(() => {});
 
   // O nome muda enquanto a chamada esta de pe. Guardar numa ref evita recriar
   // todos os callbacks a cada tecla digitada no campo de nome.
@@ -218,7 +241,12 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
         iceRestart: reiniciarIce,
       });
       await pc.setLocalDescription(oferta);
-      enviar({ type: 'offer', to: parId, description: pc.localDescription });
+      enviar({
+        type: 'offer',
+        to: parId,
+        description: pc.localDescription,
+        sdp: pc.localDescription,
+      });
     },
     [enviar],
   );
@@ -247,6 +275,9 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
           }
         }
       }
+      if (micLocal.current) {
+        pc.addTrack(micLocal.current.track, micLocal.current.stream);
+      }
 
       pc.onicecandidate = (evento) => {
         if (evento.candidate) enviar({ type: 'ice', to: parId, candidate: evento.candidate });
@@ -265,6 +296,41 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
         // mesma faixa, e um id sorteado fazia nascer um cartao a cada vez.
         const streamId = evento.streams[0]?.id ?? evento.track.id;
         const id: IdDeCartao = `${parId}:${streamId}`;
+
+        // Faixa somente de audio (ex: microfone remoto): reproduz em um elemento
+        // de audio dedicado em vez de criar um cartao preto de video no palco.
+        if (evento.track.kind === 'audio' && stream.getVideoTracks().length === 0) {
+          const existenteAudio = audiosRemotos.current.get(id);
+          if (!existenteAudio) {
+            const audioEl = document.createElement('audio');
+            audioEl.autoplay = true;
+            audioEl.srcObject = stream;
+            void audioEl.play().catch(() => {});
+            audiosRemotos.current.set(id, audioEl);
+            evento.track.addEventListener(
+              'ended',
+              () => {
+                const atual = audiosRemotos.current.get(id);
+                if (atual === audioEl) {
+                  atual.pause();
+                  atual.srcObject = null;
+                  audiosRemotos.current.delete(id);
+                }
+              },
+              { once: true },
+            );
+          }
+          return;
+        }
+
+        // Se havia um elemento de audio avulso para esta stream e o video chegou
+        // agora, o VideoPlayer assume a reproducao conjunta sem duplicar o som.
+        const audioAvulso = audiosRemotos.current.get(id);
+        if (audioAvulso) {
+          audioAvulso.pause();
+          audioAvulso.srcObject = null;
+          audiosRemotos.current.delete(id);
+        }
         // No SFU o ontrack vem do participante virtual `sfu`, enquanto a meta
         // vem da pessoa que publicou. O servidor preserva o streamId; ele e a
         // chave comum entre os dois caminhos.
@@ -349,6 +415,13 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
       pares.current.delete(parId);
       nomesRemotos.current.delete(parId);
       candidatosPendentes.current.delete(parId);
+      for (const [chave, audioEl] of audiosRemotos.current.entries()) {
+        if (chave.startsWith(`${parId}:`)) {
+          audioEl.pause();
+          audioEl.srcObject = null;
+          audiosRemotos.current.delete(chave);
+        }
+      }
       setTransmissoes((atuais) => atuais.filter((item) => item.parId !== parId));
       sincronizarParticipantes();
     },
@@ -471,17 +544,26 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
       setAtivaId(item.id);
 
       for (const [parId, pc] of pares.current.entries()) {
-        // Com o servidor retransmitindo, quem negocia e ele: a faixa entra
-        // numa m-line que ja existe, por replaceTrack, e nada precisa ser
-        // reofertado. Oferecer aqui colidia com a renegociacao dele.
+        // Com o servidor retransmitindo, tentamos reutilizar uma m-line livre via
+        // replaceTrack (sem renegociar). Se ja estiver ocupada (ex: tela + camera
+        // simultaneas no SFU), adicionamos a nova faixa e negociamos com o servidor.
         if (modoSfu.current) {
+          let precisaOfertar = false;
           for (const faixa of stream.getTracks()) {
             const vaga = vagaParaEnviar(pc, faixa.kind);
-            if (!vaga) continue;
-            await vaga.sender.replaceTrack(faixa);
-            if (faixa.kind === 'video') void configurarSender(vaga.sender, qualidade);
+            if (vaga) {
+              await vaga.sender.replaceTrack(faixa);
+              if (faixa.kind === 'video') void configurarSender(vaga.sender, qualidade);
+            } else {
+              const sender = pc.addTrack(faixa, stream);
+              if (faixa.kind === 'video') void configurarSender(sender, qualidade);
+              precisaOfertar = true;
+            }
           }
           enviarMeta(parId, item);
+          if (precisaOfertar && pc.signalingState === 'stable') {
+            await oferecer(parId).catch(() => {});
+          }
           continue;
         }
 
@@ -495,6 +577,56 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
       return item.id;
     },
     [encerrar, enviarMeta, oferecer],
+  );
+
+  const definirMicrofone = useCallback(
+    async (track: MediaStreamTrack | null, stream?: MediaStream | null) => {
+      const anterior = micLocal.current;
+      if (!track || !stream) {
+        micLocal.current = null;
+        if (!anterior) return;
+        for (const [parId, pc] of pares.current.entries()) {
+          if (modoSfu.current) {
+            for (const t of pc.getTransceivers()) {
+              if (t.sender.track?.id === anterior.track.id) {
+                await t.sender.replaceTrack(null).catch(() => {});
+              }
+            }
+          } else {
+            for (const sender of pc.getSenders()) {
+              if (sender.track?.id === anterior.track.id) {
+                try {
+                  pc.removeTrack(sender);
+                } catch {
+                  // Conexao ja fechando.
+                }
+              }
+            }
+            await oferecer(parId).catch(() => {});
+          }
+        }
+        return;
+      }
+
+      micLocal.current = { track, stream };
+      for (const [parId, pc] of pares.current.entries()) {
+        if (modoSfu.current) {
+          const vaga = vagaParaEnviar(pc, 'audio');
+          if (vaga) {
+            await vaga.sender.replaceTrack(track).catch(() => {});
+          } else {
+            pc.addTrack(track, stream);
+            if (pc.signalingState === 'stable') {
+              await oferecer(parId).catch(() => {});
+            }
+          }
+        } else {
+          pc.addTrack(track, stream);
+          await oferecer(parId).catch(() => {});
+        }
+      }
+    },
+    [oferecer],
   );
 
   const anexarFaixa = useCallback(
@@ -565,7 +697,11 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
           tentativasDeReconexao.current = 0;
           meuId.current = mensagem.peerId;
           setConectado(true);
-          modoSfu.current = mensagem.sfu === true;
+          setEstadoConexao('conectado');
+          setErroConexao('');
+          const ehSfu = mensagem.sfu === true;
+          modoSfu.current = ehSfu;
+          setModoSfuAtivo(ehSfu);
 
           if (modoSfu.current) {
             // Com o servidor retransmitindo, quem oferece e ele. Abrir conexao
@@ -606,12 +742,15 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
         }
 
         case 'stream-meta': {
+          if (mensagem.kind === 'mic') return;
           const alvo: IdDeCartao = `${mensagem.from}:${mensagem.streamId}`;
+          const tipo: TipoDeTransmissao = mensagem.kind === 'camera' ? 'camera' : 'screen';
+          const dono = mensagem.ownerName ?? nomesRemotos.current.get(mensagem.from) ?? 'Usuario';
           const meta: MetaDeTransmissao = {
-            kind: mensagem.kind,
-            name: mensagem.name,
-            ownerName: mensagem.ownerName,
-            quality: mensagem.quality,
+            kind: tipo,
+            name: mensagem.name || (tipo === 'camera' ? 'Camera' : 'Tela'),
+            ownerName: dono,
+            quality: mensagem.quality ?? null,
           };
 
           // Guarda mesmo se o cartao ainda nao existe: a meta costuma chegar
@@ -634,20 +773,29 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
           return;
         }
 
+        case 'error': {
+          const texto = (mensagem.message || mensagem.error || '').trim();
+          if (texto) setErroConexao(texto);
+          return;
+        }
+
         case 'offer': {
+          const descricao = mensagem.description ?? mensagem.sdp;
+          if (!descricao) return;
           const pc = criarPar(mensagem.from, nomesRemotos.current.get(mensagem.from));
 
           // Colisao de negociacao: os dois lados ofereceram ao mesmo tempo.
           // Quem tem o id menor cede (papel "educado") e desfaz a propria
-          // oferta; o outro ignora a que chegou. Sem desempate, os dois
-          // recuavam e a conexao ficava presa em "have-local-offer".
-          const educado = meuId.current ? mensagem.from < meuId.current : true;
+          // oferta; o outro ignora a que chegou. Contra o SFU sempre cedemos,
+          // pois "sfu" e lexicograficamente maior que UUIDs hexadecimais.
+          const educado =
+            mensagem.from === ID_DO_SFU || (meuId.current ? mensagem.from < meuId.current : true);
           if (pc.signalingState !== 'stable' && !educado) return;
           if (pc.signalingState !== 'stable' && educado) {
             await pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
           }
 
-          await pc.setRemoteDescription(mensagem.description);
+          await pc.setRemoteDescription(descricao);
           await aplicarCandidatosPendentes(mensagem.from, pc);
 
           // Com o servidor retransmitindo, as m-lines que ele abre para nos
@@ -672,6 +820,14 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
           if (modoSfu.current) {
             const jaMarcado = new Set<string>();
             for (const transceptor of pc.getTransceivers()) {
+              if (transceptor.sender.track) {
+                try {
+                  transceptor.direction = 'sendrecv';
+                } catch {
+                  // Mantem direcao atual.
+                }
+                continue;
+              }
               const tipo = transceptor.receiver.track?.kind;
               if (!tipo || jaMarcado.has(tipo)) continue;
               jaMarcado.add(tipo);
@@ -688,14 +844,21 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
           await pc.setLocalDescription(resposta);
 
           for (const item of locais.current) enviarMeta(mensagem.from, item);
-          enviar({ type: 'answer', to: mensagem.from, description: pc.localDescription });
+          enviar({
+            type: 'answer',
+            to: mensagem.from,
+            description: pc.localDescription,
+            sdp: pc.localDescription,
+          });
           return;
         }
 
         case 'answer': {
+          const descricao = mensagem.description ?? mensagem.sdp;
+          if (!descricao) return;
           const pc = pares.current.get(mensagem.from);
           if (pc) {
-            await pc.setRemoteDescription(mensagem.description).catch(() => {});
+            await pc.setRemoteDescription(descricao).catch(() => {});
             await aplicarCandidatosPendentes(mensagem.from, pc);
           }
           return;
@@ -730,17 +893,24 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
     dadosDaConexao.current = null;
     tentativasDeReconexao.current = 0;
     if (timerDeReconexao.current) clearTimeout(timerDeReconexao.current);
+    setEstadoConexao('desconectado');
+    setModoSfuAtivo(false);
     ws.current?.close();
   }, []);
 
   const conectar = useCallback(
-    (servidor: string, sala: string, reconexao = false) => {
+    (servidor: string, sala: string, senha?: string, reconexao = false) => {
       const url = normalizarServidor(servidor);
       if (!url) return;
 
-      dadosDaConexao.current = { servidor, sala };
+      const senhaLimpa = senha?.trim() || undefined;
+      dadosDaConexao.current = { servidor, sala, senha: senhaLimpa };
       desconexaoManual.current = false;
-      if (!reconexao) tentativasDeReconexao.current = 0;
+      if (!reconexao) {
+        tentativasDeReconexao.current = 0;
+        setErroConexao('');
+      }
+      setEstadoConexao(reconexao ? 'reconectando' : 'conectando');
       ws.current?.close();
       if (intervaloDePing.current) clearInterval(intervaloDePing.current);
 
@@ -749,7 +919,12 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
 
       soquete.onopen = () => {
         if (ws.current !== soquete) { soquete.close(); return; }
-        enviar({ type: 'join', roomId: sala, name: nomeAtual.current });
+        enviar({
+          type: 'join',
+          roomId: sala,
+          name: nomeAtual.current,
+          ...(senhaLimpa ? { password: senhaLimpa } : {}),
+        });
 
         // O RTT vai junto do ping: quem mede a latencia e o cliente, e o
         // servidor so repassa. Ele calculando por conta media diferenca de
@@ -770,14 +945,20 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
         });
       };
 
-      soquete.onclose = () => {
+      soquete.onclose = (evento) => {
         // Socket de uma tentativa antiga fechando depois que outra ja abriu.
         if (ws.current !== soquete) return;
         if (intervaloDePing.current) clearInterval(intervaloDePing.current);
         setConectado(false);
+        setModoSfuAtivo(false);
         setPingMs(0);
         for (const pc of pares.current.values()) pc.close();
         pares.current.clear();
+        for (const audioEl of audiosRemotos.current.values()) {
+          audioEl.pause();
+          audioEl.srcObject = null;
+        }
+        audiosRemotos.current.clear();
         nomesRemotos.current.clear();
         metaRemota.current.clear();
         candidatosPendentes.current.clear();
@@ -785,13 +966,25 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
         // As minhas continuam: sair da sala nao para a captura da minha tela.
         setTransmissoes((atuais) => atuais.filter((item) => item.local));
 
+        if (CODIGOS_REJEICAO_WS.has(evento.code) || (evento.code >= 4000 && evento.code < 5000)) {
+          desconexaoManual.current = true;
+          dadosDaConexao.current = null;
+          setEstadoConexao('desconectado');
+          setErroConexao(mensagemDeRejeicaoWs(evento.code, evento.reason));
+          return;
+        }
+
         const dados = dadosDaConexao.current;
-        if (desconexaoManual.current || !dados) return;
+        if (desconexaoManual.current || !dados) {
+          setEstadoConexao('desconectado');
+          return;
+        }
+        setEstadoConexao('reconectando');
         const tentativa = ++tentativasDeReconexao.current;
         const espera = Math.min(1000 * 2 ** (tentativa - 1), 15_000) * (0.8 + Math.random() * 0.4);
         timerDeReconexao.current = setTimeout(() => {
           if (!desconexaoManual.current && dadosDaConexao.current) {
-            conectarRef.current(dados.servidor, dados.sala, true);
+            conectarRef.current(dados.servidor, dados.sala, dados.senha, true);
           }
         }, espera);
       };
@@ -817,11 +1010,22 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
       ws.current?.close();
       for (const pc of pares.current.values()) pc.close();
       pares.current.clear();
+      for (const audioEl of audiosRemotos.current.values()) {
+        audioEl.pause();
+        audioEl.srcObject = null;
+      }
+      audiosRemotos.current.clear();
     };
   }, []);
 
+  const limparErroConexao = useCallback(() => setErroConexao(''), []);
+
   return {
     conectado,
+    estadoConexao,
+    modoSfu: modoSfuAtivo,
+    erroConexao,
+    limparErroConexao,
     pingMs,
     pingsDaSala,
     participantes,
@@ -831,6 +1035,7 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
     desconectar,
     publicar,
     encerrar,
+    definirMicrofone,
     anexarFaixa,
     escolherAtiva,
     ajustarVolume,

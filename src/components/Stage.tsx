@@ -9,6 +9,8 @@ import {
   EyeOffIcon,
   MonitorIcon,
   ShrinkIcon,
+  SingleIcon,
+  SplitIcon,
   UsersIcon,
 } from '@/icons';
 import type { IdDeCartao, Transmissao } from '@/types/domain';
@@ -16,7 +18,9 @@ import type { IdDeCartao, Transmissao } from '@/types/domain';
 interface Props {
   /** Ja recortadas para o numero de divisoes escolhido. */
   visiveis: Transmissao[];
+  totalTransmissoes: number;
   divisoes: number;
+  ehMobile: boolean;
   ativaId: IdDeCartao | null;
 
   painelEncolhido: boolean;
@@ -24,6 +28,7 @@ interface Props {
 
   emTelaCheia: boolean;
   aoAlternarTelaCheia(): void;
+  aoAlternarDivisaoMovel?(): void;
 
   aoEscolher(id: IdDeCartao): void;
   aoAlternarOculta(id: IdDeCartao): void;
@@ -80,17 +85,20 @@ function ConteudoDoQuadro({
 
 export default function Stage({
   visiveis,
+  totalTransmissoes,
   divisoes,
+  ehMobile,
   ativaId,
   painelEncolhido,
   aoExpandirPainel,
   emTelaCheia,
   aoAlternarTelaCheia,
+  aoAlternarDivisaoMovel,
   aoEscolher,
   aoAlternarOculta,
   ancora,
 }: Props) {
-  const vazios = Math.max(0, divisoes - visiveis.length);
+  const vazios = ehMobile ? 0 : Math.max(0, divisoes - visiveis.length);
 
   return (
     <div className="stage" ref={ancora}>
@@ -100,11 +108,28 @@ export default function Stage({
         </button>
       )}
 
+      {ehMobile && totalTransmissoes > 1 && aoAlternarDivisaoMovel && (
+        <button
+          className="mobile-split-toggle"
+          title={divisoes === 1 ? 'Dividir em 2 telas' : 'Mostrar 1 tela'}
+          onClick={aoAlternarDivisaoMovel}
+        >
+          {divisoes === 1 ? <SplitIcon size={14} /> : <SingleIcon size={14} />}
+          <span>{divisoes === 1 ? '2 telas' : '1 tela'}</span>
+        </button>
+      )}
+
       {visiveis.length === 0 ? (
         <div className="stage-empty">
-          <MonitorIcon size={34} />
+          <div className="stage-empty-icon">
+            <MonitorIcon size={32} />
+          </div>
           <strong>Nenhuma transmissão ativa</strong>
-          <span>Clique em transmitir tela para começar</span>
+          <span>
+            {ehMobile
+              ? 'Toque em Tela para começar'
+              : 'Clique em transmitir tela para começar'}
+          </span>
         </div>
       ) : (
         <div className="stage-grid" data-count={visiveis.length} data-slots={divisoes}>

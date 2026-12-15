@@ -3,6 +3,8 @@
 // Tudo que era logica foi para os modulos ao lado. Este arquivo decide a ordem
 // das coisas na abertura e no fechamento, e e a unica coisa que ele deve fazer.
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { app, BrowserWindow, Menu, powerSaveBlocker } from 'electron';
 
 import { devolverAudio, iniciarCapturaDeAudio, pararCapturaDeAudio } from './audio';
@@ -49,8 +51,14 @@ if (!app.requestSingleInstanceLock()) {
     // Menu nativo nao existe: a interface desenha o proprio cabecalho.
     Menu.setApplicationMenu(null);
 
+    // Só ativa o início automático na primeira execução. Nas seguintes,
+    // respeita a escolha feita pela pessoa no menu da bandeja.
     try {
-      app.setLoginItemSettings({ openAtLogin: true, openAsHidden: true });
+      const marcador = path.join(app.getPath('userData'), 'autolaunch-init');
+      if (!fs.existsSync(marcador)) {
+        app.setLoginItemSettings({ openAtLogin: true, openAsHidden: true });
+        fs.writeFileSync(marcador, '1', 'utf8');
+      }
     } catch {
       // Politica da maquina pode proibir. O app funciona sem iniciar sozinho.
     }

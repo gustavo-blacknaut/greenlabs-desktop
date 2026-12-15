@@ -29,6 +29,8 @@ export interface Preferencias {
   nome: string;
   servidorPadrao: string;
   salaPadrao: string;
+  senhaPadrao: string;
+  qualidadeId: string;
   servidores: ServidorSalvo[];
   aceleracaoDeHardware: boolean;
   transmitirAudio: boolean;
@@ -44,6 +46,8 @@ const CHAVES = {
   nome: 'greenlabs:userName',
   servidorPadrao: 'greenlabs:defaultServer',
   salaPadrao: 'greenlabs:defaultRoom',
+  senhaPadrao: 'greenlabs:defaultPassword',
+  qualidadeId: 'greenlabs:quality',
   servidores: 'greenlabs:servers',
   aceleracaoDeHardware: 'greenlabs:hwAccel',
   transmitirAudio: 'greenlabs:shareAudio',
@@ -79,10 +83,22 @@ function lerTexto(chave: string, padrao: string): string {
   return bruto === null || bruto === '' ? padrao : bruto;
 }
 
-/** Ausente conta como ligado: e o padrao de todas as marcas booleanas aqui. */
-function lerBooleano(chave: string, desligadoQuando: string): boolean {
+/** Ausente conta como ligado. Aceita '0' ou 'false' como desligado. */
+function lerBooleanoLigadoPadrao(chave: string): boolean {
   const bruto = ler(chave);
-  return bruto === null ? true : bruto !== desligadoQuando;
+  if (bruto === null) return true;
+  return bruto !== '0' && bruto !== 'false';
+}
+
+/** Ausente conta como desligado. Aceita '1' ou 'true' como ligado. */
+function lerBooleanoDesligadoPadrao(chave: string): boolean {
+  const bruto = ler(chave);
+  return bruto === '1' || bruto === 'true';
+}
+
+function ehTelaCompacta(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.innerWidth <= 720 || Boolean((window as { greenlabsMobile?: unknown }).greenlabsMobile);
 }
 
 function lerNumero(chave: string, padrao: number): number {
@@ -114,19 +130,22 @@ function nomeSugerido(): string {
 }
 
 export function carregarPreferencias(): Preferencias {
+  const compacto = ehTelaCompacta();
   return {
     nome: lerTexto(CHAVES.nome, nomeSugerido()),
     servidorPadrao: lerTexto(CHAVES.servidorPadrao, SERVIDOR_PADRAO),
     salaPadrao: lerTexto(CHAVES.salaPadrao, SALA_PADRAO),
+    senhaPadrao: ler(CHAVES.senhaPadrao) ?? '',
+    qualidadeId: lerTexto(CHAVES.qualidadeId, compacto ? '720p30' : '1080p30'),
     servidores: lerServidores(),
-    aceleracaoDeHardware: lerBooleano(CHAVES.aceleracaoDeHardware, 'false'),
-    transmitirAudio: lerBooleano(CHAVES.transmitirAudio, '0'),
+    aceleracaoDeHardware: lerBooleanoLigadoPadrao(CHAVES.aceleracaoDeHardware),
+    transmitirAudio: lerBooleanoLigadoPadrao(CHAVES.transmitirAudio),
     modoDeFiltro: ler(CHAVES.modoDeFiltro) === 'whitelist' ? 'whitelist' : 'blacklist',
     aplicativosExcluidos: lerTexto(CHAVES.aplicativosExcluidos, EXCLUSOES_PADRAO),
     portaDeHospedagem: lerNumero(CHAVES.portaDeHospedagem, 25640),
-    tunelDeHospedagem: ler(CHAVES.tunelDeHospedagem) === '1',
-    colunasDaGrade: lerNumero(CHAVES.colunasDaGrade, 2),
-    jaPassouPelaAbertura: ler(CHAVES.jaPassouPelaAbertura) === '1',
+    tunelDeHospedagem: lerBooleanoDesligadoPadrao(CHAVES.tunelDeHospedagem),
+    colunasDaGrade: lerNumero(CHAVES.colunasDaGrade, compacto ? 1 : 2),
+    jaPassouPelaAbertura: lerBooleanoDesligadoPadrao(CHAVES.jaPassouPelaAbertura),
   };
 }
 
@@ -142,10 +161,7 @@ export function guardar<C extends keyof Preferencias>(
     return;
   }
   if (typeof valor === 'boolean') {
-    // Cada marca tem o proprio texto de "desligado", por compatibilidade com o
-    // que ja esta gravado na maquina de quem usa o app hoje.
-    const desligado = chave === 'transmitirAudio' ? '0' : 'false';
-    escrever(alvo, valor ? (chave === 'transmitirAudio' ? '1' : 'true') : desligado);
+    escrever(alvo, valor ? 'true' : 'false');
     return;
   }
   escrever(alvo, String(valor));

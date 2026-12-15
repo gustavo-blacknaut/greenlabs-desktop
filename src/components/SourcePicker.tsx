@@ -1,7 +1,7 @@
 import type { MouseEvent as ReactMouseEvent } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { CameraIcon, CloseIcon, MonitorIcon } from '@/icons';
+import { AppWindowIcon, CloseIcon, MonitorIcon } from '@/icons';
 import type { FonteDeTela, IdDeFonte } from '@/types/bridge';
 
 type Aba = 'telas' | 'janelas';
@@ -29,6 +29,14 @@ export default function SourcePicker({
 }: Props) {
   const [aba, setAba] = useState<Aba>('telas');
 
+  useEffect(() => {
+    const aoTeclar = (evento: KeyboardEvent) => {
+      if (evento.key === 'Escape') aoCancelar();
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [aoCancelar]);
+
   const telas = fontes.filter((f) => f.id.startsWith('screen:'));
   const janelas = fontes.filter((f) => !f.id.startsWith('screen:'));
   const visiveis = aba === 'telas' ? telas : janelas;
@@ -38,7 +46,13 @@ export default function SourcePicker({
 
   return (
     <div className="picker-overlay" onClick={aoCancelar}>
-      <div className="picker-modal wide" onClick={naoPropagar}>
+      <div
+        className="picker-modal wide"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Escolha o que transmitir"
+        onClick={naoPropagar}
+      >
         <div className="modal-head">
           <div className="modal-head-text">
             <span className="modal-head-icon">
@@ -65,7 +79,7 @@ export default function SourcePicker({
             className={`tab-btn ${aba === 'janelas' ? 'active' : ''}`}
             onClick={() => setAba('janelas')}
           >
-            <CameraIcon size={15} /> <span>Aplicativos ({janelas.length})</span>
+            <AppWindowIcon size={15} /> <span>Aplicativos ({janelas.length})</span>
           </button>
         </div>
 
@@ -89,12 +103,12 @@ export default function SourcePicker({
           <div className="audio-option">
             <label className="check-row" onClick={aoAlternarAudio}>
               <span className={`switch ${comAudio ? 'on' : ''}`} />
-              Compartilhar áudio junto com a tela
+              Compartilhar som do computador
             </label>
             <p className="hint">
               {comAudio
-                ? 'O áudio do sistema vai junto, sem o Discord.'
-                : 'Transmissão só de vídeo, sem nenhum áudio do seu PC.'}
+                ? 'O som do computador vai junto, sem o Discord.'
+                : 'Só a imagem, sem nenhum som do computador.'}
             </p>
           </div>
         </div>

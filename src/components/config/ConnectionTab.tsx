@@ -1,8 +1,11 @@
 import AvisoServidor from '@/components/AvisoServidor';
-import { CameraIcon, CheckIcon, StarIcon } from '@/icons';
+import { AppWindowIcon, CheckIcon, StarIcon } from '@/icons';
+import { temCapturaAndroid } from '@/lib/android-screen';
 import { QUALIDADES } from '@/lib/media';
 import type { Preferencias } from '@/lib/preferences';
-import type { ProcessoEmExecucao } from '@/types/bridge';
+import { dentroDoElectron, type ProcessoEmExecucao } from '@/types/bridge';
+
+type OpcaoSomTela = 'blacklist' | 'whitelist' | 'off';
 
 interface Props {
   preferencias: Preferencias;
@@ -12,8 +15,11 @@ interface Props {
   aoMudarServidor(valor: string): void;
   sala: string;
   aoMudarSala(valor: string): void;
+  senha: string;
+  aoMudarSenha(valor: string): void;
   qualidadeId: string;
   aoMudarQualidade(id: string): void;
+  ehMobile: boolean;
 
   processos: ProcessoEmExecucao[];
   aoSalvarComoPadrao(): void;
@@ -27,22 +33,62 @@ export default function ConnectionTab({
   aoMudarServidor,
   sala,
   aoMudarSala,
+  senha,
+  aoMudarSenha,
   qualidadeId,
   aoMudarQualidade,
+  ehMobile,
   processos,
   aoSalvarComoPadrao,
   aoRestaurarFabrica,
 }: Props) {
-  const listaAtual = preferencias.aplicativosExcluidos;
-  const ehWhitelist = preferencias.modoDeFiltro === 'whitelist';
+  const noElectron = dentroDoElectron();
+  const limitarQualidade = ehMobile || temCapturaAndroid();
+  const qualidadesDisponiveis = limitarQualidade
+    ? QUALIDADES.filter((q) => q.id === '480p24' || q.id === '480p30' || q.id === '720p30')
+    : QUALIDADES;
+  const qualidadeNormalizada = qualidadeId === '480p15' ? '480p24' : qualidadeId;
+  const qualidadeSelecionada = qualidadesDisponiveis.some((q) => q.id === qualidadeNormalizada)
+    ? qualidadeNormalizada
+    : (qualidadesDisponiveis[qualidadesDisponiveis.length - 1]?.id ?? '720p30');
 
-  /** Marca ou desmarca um programa na lista, mexendo no texto que ja existe. */
+  const listaAtual = preferencias.aplicativosExcluidos;
+  const opcaoSom: OpcaoSomTela = !preferencias.transmitirAudio
+    ? 'off'
+    : preferencias.modoDeFiltro === 'whitelist'
+      ? 'whitelist'
+      : 'blacklist';
+  const soUmPrograma = opcaoSom === 'whitelist';
+
+  const mudarOpcaoSom = (valor: string) => {
+    if (valor === 'off') {
+      definir('transmitirAudio', false);
+      return;
+    }
+    definir('transmitirAudio', true);
+    definir('modoDeFiltro', valor === 'whitelist' ? 'whitelist' : 'blacklist');
+  };
+
+  /**
+   * Em "Só um programa", clicar em um app aberto escolhe SOMENTE aquele app
+   * (1 clique = captura só o som dele). Em "Tudo, menos o Discord", marca ou
+   * desmarca da lista de ignorados.
+   */
   const alternarPrograma = (nome: string) => {
     const partes = listaAtual
       .split(',')
       .map((p) => p.trim())
       .filter(Boolean);
     const jaEsta = partes.some((p) => p.toLowerCase() === nome.toLowerCase());
+
+    if (soUmPrograma) {
+      if (jaEsta && partes.length === 1) {
+        definir('aplicativosExcluidos', '');
+      } else {
+        definir('aplicativosExcluidos', nome);
+      }
+      return;
+    }
 
     const novas = jaEsta
       ? partes.filter((p) => p.toLowerCase() !== nome.toLowerCase())
@@ -82,10 +128,10 @@ export default function ConnectionTab({
           Qualidade da tela
           <select
             className="styled-select"
-            value={qualidadeId}
+            value={qualidadeSelecionada}
             onChange={(evento) => aoMudarQualidade(evento.target.value)}
           >
-            {QUALIDADES.map((q) => (
+            {qualidadesDisponiveis.map((q) => (
               <option key={q.id} value={q.id}>
                 {q.rotulo}
               </option>
@@ -94,86 +140,125 @@ export default function ConnectionTab({
         </label>
       </div>
 
-      <hr className="divider" />
-
       <label>
-        O que os outros ouvem
-        <select
-          className="styled-select"
-          value={preferencias.modoDeFiltro}
-          // Comparacao explicita em vez de `as`: a lista de opcoes e o tipo
-          // podem divergir, e um `as` esconderia isso ate virar valor invalido
-          // gravado no localStorage.
-          onChange={(evento) =>
-            definir(
-              'modoDeFiltro',
-              evento.target.value === 'whitelist' ? 'whitelist' : 'blacklist',
-            )
-          }
-        >
-          <option value="blacklist">Tudo, menos os programas que eu escolher</option>
-          <option value="whitelist">Só os programas que eu escolher</option>
-        </select>
-      </label>
-
-      {processos.length > 0 && (
-        <div className="process-selector-wrap">
-          <div className="block-title">
-            <CameraIcon size={14} />{' '}
-            <span>Programas abertos agora ({processos.length})</span>
-          </div>
-          <div className="process-chips-grid scrollable-area">
-            {processos.map((processo) => {
-              const marcado = listaAtual.toLowerCase().includes(processo.name.toLowerCase());
-              return (
-                <button
-                  key={processo.name}
-                  type="button"
-                  className={`process-chip ${marcado ? 'active-excluded' : ''}`}
-                  onClick={() => alternarPrograma(processo.name)}
-                >
-                  <span className={`chip-check ${marcado ? 'checked' : ''}`}>
-                    {marcado ? <CheckIcon size={12} /> : null}
-                  </span>
-                  <span className="chip-name">{processo.title || processo.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      <label>
-        {ehWhitelist ? 'Mandar só o som destes' : 'Não mandar o som destes'}
+        Senha da sala (opcional)
         <input
-          value={listaAtual}
-          onChange={(evento) => definir('aplicativosExcluidos', evento.target.value)}
-          placeholder={ehWhitelist ? 'ex: chrome, vlc, jogo' : 'ex: discord, spotify, chrome'}
+          type="password"
+          value={senha}
+          onChange={(evento) => aoMudarSenha(evento.target.value)}
+          placeholder="Deixe vazio se a sala for aberta"
+          autoComplete="off"
         />
       </label>
 
-      <p className="hint">
-        {ehWhitelist
-          ? 'Só o som dos programas acima vai na transmissão. Todo o resto fica em silêncio pra quem assiste - inclusive chamadas.'
-          : 'O som dos programas acima não vai na transmissão. Você continua ouvindo tudo normalmente.'}
-      </p>
+      {noElectron && (
+        <>
+          <hr className="divider" />
 
-      <hr className="divider" />
+          <label>
+            Som do computador na tela
+            <select
+              className="styled-select"
+              value={opcaoSom}
+              onChange={(evento) => mudarOpcaoSom(evento.target.value)}
+            >
+              <option value="blacklist">Tudo, menos o Discord</option>
+              <option value="whitelist">Só um programa (ex.: Edge, jogo)</option>
+              <option value="off">Sem som</option>
+            </select>
+          </label>
 
-      <label
-        className="check-row"
-        onClick={() => {
-          const proximo = !preferencias.aceleracaoDeHardware;
-          definir('aceleracaoDeHardware', proximo);
-          window.greenlabsApp?.toggleHardwareAcceleration(proximo);
-        }}
-      >
-        <span className={`switch ${preferencias.aceleracaoDeHardware ? 'on' : ''}`} />
-        Usar a placa de vídeo
-      </label>
-      <p className="hint">
-        Deixa o app mais leve. Desligue só se a imagem travar ou a tela piscar.
-      </p>
+          {opcaoSom === 'off' ? (
+            <p className="hint">
+              Sua tela será transmitida sem áudio do computador. Você pode ligar o som a qualquer
+              momento pela barra superior.
+            </p>
+          ) : (
+            <>
+              {processos.length > 0 && (
+                <div className="process-selector-wrap">
+                  <div className="block-title">
+                    <AppWindowIcon size={14} />{' '}
+                    <span>
+                      {soUmPrograma
+                        ? `Escolha o programa (${processos.length} abertos)`
+                        : `Programas abertos agora (${processos.length})`}
+                    </span>
+                  </div>
+                  <div className="process-chips-grid scrollable-area">
+                    {processos.map((processo) => {
+                      const partes = listaAtual
+                        .split(',')
+                        .map((p) => p.trim().toLowerCase())
+                        .filter(Boolean);
+                      const marcado = partes.includes(processo.name.toLowerCase());
+                      return (
+                        <button
+                          key={processo.name}
+                          type="button"
+                          className={`process-chip ${
+                            marcado
+                              ? soUmPrograma
+                                ? 'active-included'
+                                : 'active-excluded'
+                              : ''
+                          }`}
+                          onClick={() => alternarPrograma(processo.name)}
+                        >
+                          <span
+                            className={`chip-check ${
+                              marcado
+                                ? soUmPrograma
+                                  ? 'checked-included'
+                                  : 'checked'
+                                : ''
+                            }`}
+                          >
+                            {marcado ? <CheckIcon size={12} /> : null}
+                          </span>
+                          <span className="chip-name">{processo.title || processo.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <label>
+                {soUmPrograma ? 'Programa escolhido' : 'Programas silenciados'}
+                <input
+                  value={listaAtual}
+                  onChange={(evento) => definir('aplicativosExcluidos', evento.target.value)}
+                  placeholder={soUmPrograma ? 'ex: msedge, chrome, vlc' : 'ex: discord, spotify'}
+                />
+              </label>
+
+              <p className="hint">
+                {soUmPrograma
+                  ? 'Só o som do programa escolhido vai para a sala. Todo o resto fica em silêncio — inclusive chamadas.'
+                  : 'O som dos programas acima não vai para a sala. Você continua ouvindo tudo normalmente.'}
+              </p>
+            </>
+          )}
+
+          <hr className="divider" />
+
+          <label
+            className="check-row"
+            onClick={() => {
+              const proximo = !preferencias.aceleracaoDeHardware;
+              definir('aceleracaoDeHardware', proximo);
+              window.greenlabsApp?.toggleHardwareAcceleration(proximo);
+            }}
+          >
+            <span className={`switch ${preferencias.aceleracaoDeHardware ? 'on' : ''}`} />
+            Usar a placa de vídeo
+          </label>
+          <p className="hint">
+            Deixa o app mais leve. Desligue só se a imagem travar ou a tela piscar.
+          </p>
+        </>
+      )}
 
       <hr className="divider" />
 

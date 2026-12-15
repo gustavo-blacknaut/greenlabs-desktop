@@ -1,18 +1,36 @@
 :root {
   color-scheme: dark;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  background: #05070a;
-  color: #f6fff9;
+  background: #05070A;
+  color: #F4FFF8;
 
-  --green: #37ff94;
-  --green-soft: rgba(55, 255, 148, 0.14);
-  --green-line: rgba(55, 255, 148, 0.35);
-  --blue: #53a8ff;
-  --ink: #05070a;
-  --panel: rgba(12, 16, 24, 0.86);
-  --panel-2: rgba(255, 255, 255, 0.045);
-  --line: rgba(255, 255, 255, 0.08);
-  --muted: #93a3b3;
+  /* GreenLabs 2.0 Design Tokens */
+  --canvas: #05070A;
+  --surface: #0B0F17;
+  --card: #0F1520;
+  --elevated: #161F2E;
+  --border: #1E293B;
+  --border-strong: #334155;
+
+  --green: #37FF94;
+  --green-soft: #0D2B1F;
+  --green-line: rgba(55, 255, 148, 0.36);
+  --blue: #53A8FF;
+  --blue-soft: #0E223B;
+  --blue-line: rgba(83, 168, 255, 0.38);
+  --danger: #FF4D5A;
+  --danger-soft: #2D1218;
+  --danger-line: rgba(255, 77, 90, 0.42);
+  --amber: #F59E0B;
+
+  --text-primary: #F4FFF8;
+  --text-secondary: #94A3B8;
+  --muted: #64748B;
+
+  --ink: #05070A;
+  --panel: rgba(11, 15, 23, 0.94);
+  --panel-2: #0F1520;
+  --line: #1E293B;
 
   /* Overwritten by the Android app with the real system bar sizes. Zero
      everywhere else, so desktop and browser are unaffected. */
@@ -150,15 +168,17 @@ h2 {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
+  min-width: 0;
 }
 
 .compact-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: #ff5252;
-  box-shadow: 0 0 8px rgba(255, 82, 82, 0.7);
+  flex-shrink: 0;
+  background: var(--danger);
+  box-shadow: 0 0 8px rgba(255, 77, 90, 0.65);
 }
 
 .compact-dot.online {
@@ -166,10 +186,137 @@ h2 {
   box-shadow: 0 0 8px rgba(55, 255, 148, 0.8);
 }
 
+.compact-dot.connecting {
+  background: var(--amber);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
+  animation: pulseAmber 1.2s ease-in-out infinite;
+}
+
+@keyframes pulseAmber {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
 .compact-text {
-  color: #fff;
+  color: var(--text-primary);
   font-weight: 700;
   letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mode-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.mode-badge.sfu {
+  background: var(--green-soft);
+  border: 1px solid var(--green-line);
+  color: var(--green);
+}
+
+.mode-badge.p2p {
+  background: var(--blue-soft);
+  border: 1px solid var(--blue-line);
+  color: var(--blue);
+}
+
+.topbar-media-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.topbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.topbar-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--elevated);
+  color: var(--text-primary);
+}
+
+.topbar-btn.active-live {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+  color: var(--danger);
+  box-shadow: 0 0 12px rgba(255, 77, 90, 0.22);
+}
+
+.topbar-btn.active-cam {
+  border-color: var(--blue-line);
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.topbar-btn.active-mic {
+  border-color: var(--green-line);
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.topbar-btn.muted-mic {
+  color: var(--text-secondary);
+}
+
+.topbar-connect-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.topbar-connect-btn.primary {
+  border: 1px solid var(--green);
+  background: linear-gradient(135deg, var(--green), #20ca73);
+  color: #03140b;
+  box-shadow: 0 4px 14px rgba(55, 255, 148, 0.28);
+}
+
+.topbar-connect-btn.connected-exit {
+  border: 1px solid var(--danger-line);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.topbar-connect-btn.connected-exit:hover {
+  background: rgba(255, 77, 90, 0.22);
+}
+
+@media (max-width: 1020px) {
+  .topbar-btn-label {
+    display: none;
+  }
+  .topbar-btn,
+  .topbar-connect-btn {
+    padding: 0 9px;
+  }
 }
 
 .icon-btn-only {
@@ -970,9 +1117,15 @@ h2 {
 }
 
 .process-chip.active-excluded {
-  border-color: #ff5252;
-  background: rgba(255, 82, 82, 0.16);
+  border-color: var(--danger);
+  background: var(--danger-soft);
   color: #ffb8b8;
+}
+
+.process-chip.active-included {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green);
 }
 
 .chip-check {
@@ -986,9 +1139,15 @@ h2 {
 }
 
 .chip-check.checked {
-  background: #ff5252;
-  border-color: #ff5252;
+  background: var(--danger);
+  border-color: var(--danger);
   color: #fff;
+}
+
+.chip-check.checked-included {
+  background: var(--green);
+  border-color: var(--green);
+  color: #03140b;
 }
 
 .server-card-premium {
@@ -1305,8 +1464,16 @@ h2 {
   flex: 1;
   display: flex;
   align-items: center;
+  gap: 7px;
   padding-left: 12px;
   -webkit-app-region: drag;
+}
+
+.titlebar-logo {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  object-fit: cover;
 }
 
 .titlebar-brand {
@@ -1504,22 +1671,54 @@ h2 {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
   height: 100%;
-  color: rgba(255, 255, 255, 0.28);
+  padding: 24px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.stage-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--green);
 }
 
 .stage-empty strong {
   font-size: 1rem;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--text-primary);
 }
 
 .stage-empty span {
-  font-size: 0.82rem;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
 }
 
-/* --- Scroll zoom / drag pan --- */
+.mobile-split-toggle {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: rgba(11, 15, 23, 0.86);
+  backdrop-filter: blur(10px);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+/* --- Scroll zoom / drag pan / pinch-to-zoom --- */
 .zoom-pane {
   position: relative;
   width: 100%;
@@ -1528,9 +1727,13 @@ h2 {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  touch-action: pinch-zoom;
 }
 
-.zoom-pane.zoomed { cursor: grab; }
+.zoom-pane.zoomed {
+  cursor: grab;
+  touch-action: none;
+}
 .zoom-pane.zoomed:active { cursor: grabbing; }
 
 .zoom-inner {
@@ -1915,21 +2118,34 @@ h2 {
     grid-template-columns: 1fr;
   }
 
+  /* Mantemos nome da sala + badge SFU/P2P + ping visiveis no topo mobile! */
+  .topbar-title {
+    min-width: 0;
+    flex: 1;
+    gap: 8px;
+  }
+
   .compact-text {
-    display: none;
+    font-size: 0.8rem;
+    max-width: 150px;
   }
 }
 
 /* ============================================================
-   Bottom nav (phones only) - hidden everywhere else
+   GreenLabs Android / Mobile 2.0: top segmented switcher + single bottom dock
    ============================================================ */
 
-.mobile-nav,
-.mobile-actions {
+.mobile-segmented,
+.mobile-dock {
   display: none;
 }
 
 @media (max-width: 720px) {
+  .main-panel {
+    gap: 8px;
+    padding: 8px 10px 10px;
+  }
+
   .titlebar-brand,
   .titlebar-version {
     display: none;
@@ -1939,9 +2155,57 @@ h2 {
     padding: 14px;
   }
 
-  /* One section at a time instead of a split screen. Splitting a 375px-wide
-     phone between the stage and a two-column panel left every part too small
-     to use; the bottom nav swaps between them at full size instead. */
+  /* Top segmented switcher right below TopBar */
+  .mobile-segmented {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+
+  .mobile-seg-btn {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.74rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .mobile-seg-btn.active {
+    background: var(--green-soft);
+    color: var(--green);
+    box-shadow: inset 0 0 0 1px var(--green-line);
+  }
+
+  .mobile-seg-badge {
+    display: inline-grid;
+    place-items: center;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--elevated);
+    color: var(--text-primary);
+    font-size: 0.64rem;
+    font-weight: 800;
+  }
+
+  .mobile-seg-btn.active .mobile-seg-badge {
+    background: var(--green);
+    color: #03140b;
+  }
+
   .call-grid,
   .call-grid.streams-collapsed {
     grid-template-columns: minmax(0, 1fr);
@@ -1963,7 +2227,6 @@ h2 {
     display: none;
   }
 
-  /* With tabs there's nothing to collapse into - the nav already does it. */
   .collapse-toggle-btn,
   .panel-reopen {
     display: none;
@@ -1980,137 +2243,87 @@ h2 {
 
   .streams-panel {
     border-radius: 16px;
-    /* The 900px breakpoint caps the panel at 38vh because there it shares the
-       screen with the stage. In the tabbed layout it's alone on screen, so
-       that cap just wastes the bottom half. */
     max-height: none;
   }
 
-  /* The header controls are out of thumb reach on a tall phone, so they get
-     mirrored down here. The header keeps them too (hidden below) for desktop. */
-  .mobile-actions {
-    display: flex;
-    flex: 0 0 auto;
-    gap: 6px;
-    margin-top: 10px;
-  }
-
-  .mobile-action-btn {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    min-height: 52px;
-    padding: 8px 4px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--panel-2);
-    color: #dbe6ef;
-    font-size: 0.66rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
-  }
-
-  .mobile-action-btn:active {
-    background: rgba(255, 255, 255, 0.1);
-  }
-
-  .mobile-action-btn.join {
-    border-color: var(--green-line);
-    background: var(--green-soft);
-    color: var(--green);
-  }
-
-  .mobile-action-btn.danger {
-    border-color: rgba(255, 82, 82, 0.4);
-    background: rgba(255, 82, 82, 0.14);
-    color: #ff9e9e;
-  }
-
-  /* Everything interactive lives at the bottom on a phone; the header keeps
-     only identity and status. */
+  /* Esconde botoes de desktop no TopBar mobile, mantendo apenas o ping */
+  .actions .topbar-media-group,
+  .actions .topbar-connect-btn,
   .actions .icon-btn-only,
   .actions .ghost {
     display: none;
   }
 
-  .mobile-nav {
+  /* Unified compact bottom dock */
+  .mobile-dock {
     display: flex;
     flex: 0 0 auto;
     gap: 6px;
-    margin-top: 8px;
     padding: 6px;
-    border: 1px solid var(--line);
-    border-radius: 18px;
-    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
     backdrop-filter: blur(16px);
   }
 
-  .mobile-nav-btn {
+  .mobile-dock-btn {
     flex: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    /* 56px keeps the whole pill inside a comfortable touch target - the old
-       54px row sat partly under the Android nav bar and swallowed taps. */
-    min-height: 56px;
-    padding: 8px 4px;
-    border: none;
-    border-radius: 14px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 0.68rem;
+    gap: 3px;
+    min-height: 52px;
+    padding: 6px 4px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--text-secondary);
+    font-size: 0.66rem;
     font-weight: 700;
-    letter-spacing: 0.01em;
-    cursor: pointer;
-    transition: color 0.15s ease, background 0.15s ease;
-  }
-
-  .mobile-nav-btn.active {
-    color: var(--green);
-    background: var(--green-soft);
-  }
-
-  .mobile-nav-icon {
-    position: relative;
-    display: grid;
-    place-items: center;
-  }
-
-  .mobile-nav-badge {
-    position: absolute;
-    top: -5px;
-    right: -9px;
-    min-width: 15px;
-    height: 15px;
-    padding: 0 4px;
-    border-radius: 999px;
-    background: var(--green);
-    color: #03140b;
-    font-size: 0.6rem;
-    font-weight: 900;
-    display: grid;
-    place-items: center;
-  }
-
-  .mobile-nav-label {
     white-space: nowrap;
   }
 
-  /* The action icons end up clustered tight against the connect button and
-     ping pill at phone widths - space-between leaves the slack in the middle
-     instead of between them. */
+  .mobile-dock-btn:active {
+    background: var(--elevated);
+  }
+
+  .mobile-dock-btn.active-live {
+    border-color: var(--danger-line);
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .mobile-dock-btn.active-cam {
+    border-color: var(--blue-line);
+    background: var(--blue-soft);
+    color: var(--blue);
+  }
+
+  .mobile-dock-btn.active-mic {
+    border-color: var(--green-line);
+    background: var(--green-soft);
+    color: var(--green);
+  }
+
+  .mobile-dock-btn.join {
+    border-color: var(--green-line);
+    background: var(--green-soft);
+    color: var(--green);
+  }
+
+  .mobile-dock-btn.danger {
+    border-color: var(--danger-line);
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
   .actions {
-    gap: 11px;
+    gap: 8px;
   }
 
   .call-topbar.compact {
-    padding: 8px 12px;
+    padding: 7px 10px;
   }
 }
 

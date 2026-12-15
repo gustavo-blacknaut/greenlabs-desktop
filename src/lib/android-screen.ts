@@ -29,9 +29,10 @@ declare global {
      * iniciou - por isso o gancho e global, e nao um callback passado adiante.
      */
     __glLeaveCall?: () => void;
-    /** O lado nativo chama estas duas para responder o pedido de captura. */
+    /** O lado nativo chama estas para responder o pedido ou encerrar a captura. */
     __glScreenReady?: (porta: number) => void;
     __glScreenError?: (mensagem: string) => void;
+    __glScreenStopped?: () => void;
   }
 }
 
@@ -54,6 +55,7 @@ export const ANDROID_FPS_MAX = 30;
 // Guardar o encerramento no modulo evita passar o objeto de volta por toda a
 // arvore de componentes.
 let pararCapturaNativa: (() => void) | null = null;
+let paradaLimpaSolicitada = false;
 
 /** O app Android expoe window.greenlabsMobile; em qualquer outro lugar nao existe. */
 export function temCapturaAndroid(): boolean {
@@ -65,6 +67,7 @@ export function temCapturaAndroid(): boolean {
  * nativo. Seguro chamar sem nada capturando.
  */
 export function pararTelaAndroid(): void {
+  paradaLimpaSolicitada = true;
   const parar = pararCapturaNativa;
   pararCapturaNativa = null;
   if (parar) parar();
@@ -145,13 +148,16 @@ export async function abrirTelaAndroid({
   const leitor = resposta.body.getReader();
   let acumulado = new Uint8Array(0);
   let parado = false;
+  paradaLimpaSolicitada = false;
   let ultimoDesenho = 0;
   const intervaloMinimo = 1000 / fps;
 
   const derrubar = (erro?: Error) => {
     if (parado) return;
     parado = true;
-    aoCair?.(erro?.message || 'a transmissão de tela caiu');
+    if (!paradaLimpaSolicitada) {
+      aoCair?.(erro?.message || 'a transmissão de tela caiu');
+    }
     void leitor.cancel().catch(() => {});
     try {
       faixaDeVideo.stop();

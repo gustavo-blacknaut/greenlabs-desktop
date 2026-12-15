@@ -201,3 +201,63 @@ export const WinCloseIcon = () => (
   </svg>
 );
 
+export const CopyIcon = ({ size = 16 }: PropsDeIcone) => (
+  <svg {...iconProps(size)}>
+    <rect x="9" y="9" width="13" height="13" rx="2" />
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+  </svg>
+);
+
+export const AppWindowIcon = ({ size = 16 }: PropsDeIcone) => (
+  <svg {...iconProps(size)}>
+    <rect x="2" y="4" width="20" height="16" rx="2" />
+    <path d="M2 9h20" />
+    <path d="M6 6.5h.01" />
+    <path d="M9.5 6.5h.01" />
+  </svg>
+);
+
+export const MicIcon = ({ size = 18 }: PropsDeIcone) => (
+  <svg {...iconProps(size)}>
+    <rect x="9" y="2" width="6" height="11" rx="3" />
+    <path d="M5 10v1a7 7 0 0 0 14 0v-1" />
+    <line x1="12" y1="18" x2="12" y2="22" />
+    <line x1="8" y1="22" x2="16" y2="22" />
+  </svg>
+);
+
+export const MicOffIcon = ({ size = 18 }: PropsDeIcone) => (
+  <svg {...iconProps(size)}>
+    <line x1="2" y1="2" x2="22" y2="22" />
+    <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-1" />
+    <path d="M5 10v1a7 7 0 0 0 12 4.9" />
+    <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" />
+    <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />
+    <line x1="12" y1="19" x2="12" y2="22" />
+    <line x1="8" y1="22" x2="16" y2="22" />
+  </svg>
+);
+
+export const LockIcon = ({ size = 16 }: PropsDeIcone) => (
+  <svg {...iconProps(size)}>
+    <rect x="4" y="11" width="16" height="10" rx="2" />
+    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </svg>
+);
+
+export const VolumeIcon = ({ size = 16 }: PropsDeIcone) => (
+  <svg {...iconProps(size)}>
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+  </svg>
+);
+
+export const VolumeOffIcon = ({ size = 16 }: PropsDeIcone) => (
+  <svg {...iconProps(size)}>
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <line x1="23" y1="9" x2="17" y2="15" />
+    <line x1="17" y1="9" x2="23" y2="15" />
+  </svg>
+);
+

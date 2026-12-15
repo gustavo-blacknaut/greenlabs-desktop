@@ -23,18 +23,19 @@ export function novoId(): string {
 }
 
 export const QUALIDADES: readonly PerfilDeQualidade[] = [
-  { id: '480p15', rotulo: '480p 15fps - ultra leve', largura: 854, altura: 480, fps: 15, bitrate: 700_000 },
-  { id: '480p30', rotulo: '480p 30fps', largura: 854, altura: 480, fps: 30, bitrate: 900_000 },
-  { id: '720p30', rotulo: '720p 30fps', largura: 1280, altura: 720, fps: 30, bitrate: 2_200_000 },
-  { id: '720p60', rotulo: '720p 60fps', largura: 1280, altura: 720, fps: 60, bitrate: 3_200_000 },
-  { id: '1080p30', rotulo: '1080p 30fps', largura: 1920, altura: 1080, fps: 30, bitrate: 4_500_000 },
-  { id: '1080p60', rotulo: '1080p 60fps', largura: 1920, altura: 1080, fps: 60, bitrate: 7_500_000 },
+  { id: '480p24', rotulo: '480p · 24fps (Leve)', largura: 854, altura: 480, fps: 24, bitrate: 800_000 },
+  { id: '480p30', rotulo: '480p · 30fps', largura: 854, altura: 480, fps: 30, bitrate: 1_000_000 },
+  { id: '720p30', rotulo: '720p · 30fps', largura: 1280, altura: 720, fps: 30, bitrate: 2_200_000 },
+  { id: '720p60', rotulo: '720p · 60fps', largura: 1280, altura: 720, fps: 60, bitrate: 3_200_000 },
+  { id: '1080p30', rotulo: '1080p · 30fps', largura: 1920, altura: 1080, fps: 30, bitrate: 4_500_000 },
+  { id: '1080p60', rotulo: '1080p · 60fps', largura: 1920, altura: 1080, fps: 60, bitrate: 7_500_000 },
 ] as const;
 
 export const QUALIDADE_PADRAO: PerfilDeQualidade = QUALIDADES[4]!;
 
 export function qualidadePorId(id: string): PerfilDeQualidade {
-  return QUALIDADES.find((q) => q.id === id) ?? QUALIDADE_PADRAO;
+  const normalizado = id === '480p15' ? '480p24' : id;
+  return QUALIDADES.find((q) => q.id === normalizado) ?? QUALIDADE_PADRAO;
 }
 
 /**

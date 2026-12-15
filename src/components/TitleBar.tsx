@@ -29,6 +29,7 @@ export default function TitleBar() {
   return (
     <div className="titlebar">
       <div className="titlebar-drag">
+        <img src="./logo.png" alt="" className="titlebar-logo" />
         <span className="titlebar-brand">GreenLabs</span>
         {versao && <span className="titlebar-version">v{versao}</span>}
       </div>

@@ -1,4 +1,4 @@
-import { CheckIcon, PlugIcon, PlusIcon, RadioIcon } from '@/icons';
+import { CheckIcon, CopyIcon, PlugIcon, RadioIcon } from '@/icons';
 import type { UsoDeHospedagem } from '@/hooks/useHosting';
 import type { ProvedorDeTunel } from '@/types/bridge';
 
@@ -55,8 +55,8 @@ export default function HostTab({
         <RadioIcon size={15} /> <span>Hospedar do meu PC</span>
       </div>
       <p className="hint">
-        Sobe o servidor de sinalização aqui mesmo. Quem for entrar usa um dos endereços
-        abaixo - vídeo e áudio vão direto entre vocês.
+        Sobe a sala direto do seu PC. Quem for entrar usa um dos endereços abaixo — vídeo e áudio
+        vão direto entre vocês.
       </p>
 
       <div className="host-port-row">
@@ -196,7 +196,7 @@ export default function HostTab({
                   title="Copiar"
                   onClick={() => aoCopiar(enderecoDoTunel)}
                 >
-                  {copiado === enderecoDoTunel ? <CheckIcon size={15} /> : <PlusIcon size={15} />}
+                  {copiado === enderecoDoTunel ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
                 </button>
               </div>
             </div>
@@ -226,7 +226,7 @@ export default function HostTab({
                 </div>
                 <div className="host-address-actions">
                   <button className="icon-btn sm" title="Copiar" onClick={() => aoCopiar(url)}>
-                    {copiado === url ? <CheckIcon size={15} /> : <PlusIcon size={15} />}
+                    {copiado === url ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
                   </button>
                   <button
                     className="ghost"

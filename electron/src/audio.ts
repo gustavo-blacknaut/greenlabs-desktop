@@ -86,22 +86,25 @@ export function devolverAudio(): void {
 }
 
 /**
- * Sobe o AudioCapture.exe, que serve o PCM sem o Discord por HTTP local.
+ * Sobe o AudioCapture.exe, que serve o PCM misturado por HTTP local.
  *
- * So a familia do Discord entra na exclusao: o EXCLUDE do WASAPI aceita UMA
- * arvore de processos, e listar o proprio app aqui excluiria ele em vez do
- * Discord.
+ * O capturador usa um mixer dinamico por sessao (INCLUDE por arvore de
+ * processos), bloqueando incondicionalmente qualquer instancia do GreenLabs
+ * e respeitando toda a lista de exclusao ou de inclusao ao mesmo tempo.
  */
 export function iniciarCapturaDeAudio(): void {
   if (process.platform !== 'win32') return;
   if (!fs.existsSync(caminhos.audioCapture)) return;
 
-  const doDiscord = excluidos.filter((n) => n.includes('discord'));
-  const alvo = (doDiscord.length ? doDiscord : ['discord']).join(',');
+  const lista = excluidos.length ? excluidos : EXCLUIDOS_PADRAO;
+  const args =
+    modo === 'whitelist'
+      ? ['--port=25641', '--mode=whitelist', `--include=${lista.join(',')}`]
+      : ['--port=25641', `--exclude=${lista.join(',')}`];
 
   capturaDeAudio = execFile(
     caminhos.audioCapture,
-    ['--port=25641', `--exclude=${alvo}`],
+    args,
     () => {
       // A saida vai para o log abaixo; o retorno nao interessa.
     },

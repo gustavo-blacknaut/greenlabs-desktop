@@ -5,6 +5,8 @@
 // captura, nao mute: o Discord continua tocando normalmente na maquina de quem
 // transmite, so nao entra na transmissao.
 
+import { carregarPreferencias } from '@/lib/preferences';
+
 const ENDERECO = 'http://127.0.0.1:25641/audio/';
 const BYTES_POR_AMOSTRA = 4;
 
@@ -22,7 +24,16 @@ export interface FaixaDoSistema {
 export async function abrirAudioDoSistema(): Promise<FaixaDoSistema> {
   // O `t` na URL evita o cache: sem ele, reconectar devolvia a resposta
   // antiga, ja encerrada, e a faixa nascia muda.
-  const resposta = await fetch(`${ENDERECO}?t=${Date.now()}`);
+  // Passamos modo e lista escolhidos nas configuracoes para o mixer nativo
+  // aplicar exclusoes multiplas ou captura de programa unico (GreenLabs e
+  // sempre bloqueado incondicionalmente no capturador).
+  const preferencias = carregarPreferencias();
+  const params = new URLSearchParams({
+    t: String(Date.now()),
+    mode: preferencias.modoDeFiltro,
+    apps: preferencias.aplicativosExcluidos.trim(),
+  });
+  const resposta = await fetch(`${ENDERECO}?${params.toString()}`);
   if (!resposta.ok || !resposta.body) {
     throw new Error('captura de audio do sistema indisponivel');
   }

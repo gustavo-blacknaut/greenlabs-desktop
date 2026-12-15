@@ -15,6 +15,7 @@ import { z } from 'zod';
 // os clientes em C++ e Android, que leem exatamente estes.
 
 const tipoDeTransmissao = z.enum(['screen', 'camera']);
+const tipoDeTransmissaoRecebido = z.enum(['screen', 'camera', 'mic']);
 
 const perfilDeQualidade = z.object({
   id: z.string(),
@@ -56,6 +57,13 @@ const metaDeTransmissao = z.object({
   quality: perfilDeQualidade.nullable(),
 });
 
+const metaDeTransmissaoRecebida = z.object({
+  kind: tipoDeTransmissaoRecebido.optional(),
+  name: z.string().optional(),
+  ownerName: z.string().optional(),
+  quality: perfilDeQualidade.nullish(),
+});
+
 /**
  * Uniao discriminada pelo `type`.
  *
@@ -72,10 +80,20 @@ export const esquemaDeMensagem = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('peer-joined'), peerId: z.string(), name: z.string() }),
   z.object({ type: z.literal('peer-left'), peerId: z.string() }),
-  z.object({ type: z.literal('offer'), from: z.string(), description: descricaoDeSessao }),
-  z.object({ type: z.literal('answer'), from: z.string(), description: descricaoDeSessao }),
+  z.object({
+    type: z.literal('offer'),
+    from: z.string(),
+    description: descricaoDeSessao.optional(),
+    sdp: descricaoDeSessao.optional(),
+  }),
+  z.object({
+    type: z.literal('answer'),
+    from: z.string(),
+    description: descricaoDeSessao.optional(),
+    sdp: descricaoDeSessao.optional(),
+  }),
   z.object({ type: z.literal('ice'), from: z.string(), candidate: candidatoIce }),
-  metaDeTransmissao.extend({
+  metaDeTransmissaoRecebida.extend({
     type: z.literal('stream-meta'),
     from: z.string(),
     streamId: z.string(),
@@ -85,6 +103,11 @@ export const esquemaDeMensagem = z.discriminatedUnion('type', [
     from: z.string(),
     streamId: z.string(),
     id: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal('error'),
+    message: z.string().optional(),
+    error: z.string().optional(),
   }),
   z.object({ type: z.literal('pong'), timestamp: z.number() }),
   z.object({ type: z.literal('room-pings'), pings: z.record(z.string(), z.number()) }),

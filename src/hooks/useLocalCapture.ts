@@ -5,12 +5,13 @@
 // MediaStream nasceu, so recebe um pronto. E quem cuida da captura nao precisa
 // saber o que e um RTCPeerConnection.
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { abrirAudioDoSistema } from '@/lib/wasapi-audio';
 import { abrirTelaAndroid, pararTelaAndroid, temCapturaAndroid } from '@/lib/android-screen';
 import { qualidadePorId } from '@/lib/media';
 import type { Chamada } from '@/hooks/useCall';
+import type { IdDeCartao } from '@/types/domain';
 
 export interface UsoDeCaptura {
   /** Falso onde nao ha nenhum caminho de captura de tela. */
@@ -20,6 +21,13 @@ export interface UsoDeCaptura {
 
   cameras: MediaDeviceInfo[] | null;
   fecharSeletorDeCamera(): void;
+
+  microfoneAtivo: boolean;
+  alternarMicrofone(): Promise<void>;
+  encerrarMicrofone(): void;
+
+  somTelaAtivo: boolean;
+  alternarSomTela(): Promise<void>;
 
   transmitirTela(qualidadeId: string, comAudio: boolean): Promise<void>;
   abrirSeletorDeCamera(): Promise<void>;
@@ -33,9 +41,114 @@ function mensagemDe(erro: unknown): string {
 export function useLocalCapture(chamada: Chamada): UsoDeCaptura {
   const [erro, setErro] = useState('');
   const [cameras, setCameras] = useState<MediaDeviceInfo[] | null>(null);
+  const [microfoneAtivo, setMicrofoneAtivo] = useState(false);
+  const [somTelaAtivo, setSomTelaAtivo] = useState(false);
+
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const micTrackRef = useRef<MediaStreamTrack | null>(null);
+  const telaAndroidIdRef = useRef<IdDeCartao | null>(null);
+  const telaLocalRef = useRef<{ id: IdDeCartao; videoTrack: MediaStreamTrack } | null>(null);
+  const somTelaTrackRef = useRef<MediaStreamTrack | null>(null);
+  const encerrarSomTelaRef = useRef<(() => void) | null>(null);
 
   const podeTransmitirTela =
     temCapturaAndroid() || typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+
+  // Quando o usuario toca em "Parar transmissao" na notificacao do Android,
+  // o lado nativo chama window.__glScreenStopped(). Encerramos a transmissao
+  // de tela limpa, sem disparar banner de erro.
+  useEffect(() => {
+    if (!window.greenlabsMobile) return;
+    window.__glScreenStopped = () => {
+      pararTelaAndroid();
+      const id = telaAndroidIdRef.current;
+      telaAndroidIdRef.current = null;
+      if (id) {
+        void chamada.encerrar(id);
+      }
+    };
+    return () => {
+      delete window.__glScreenStopped;
+    };
+  }, [chamada]);
+
+  const encerrarMicrofone = useCallback(() => {
+    const track = micTrackRef.current;
+    const stream = micStreamRef.current;
+    micTrackRef.current = null;
+    micStreamRef.current = null;
+    setMicrofoneAtivo(false);
+    void chamada.definirMicrofone(null, null);
+    if (track) {
+      try {
+        track.stop();
+      } catch {
+        // Ja parada.
+      }
+    }
+    if (stream) {
+      for (const t of stream.getTracks()) {
+        try {
+          t.stop();
+        } catch {
+          // Ja parada.
+        }
+      }
+    }
+  }, [chamada]);
+
+  useEffect(() => {
+    return () => {
+      const stream = micStreamRef.current;
+      if (stream) {
+        for (const t of stream.getTracks()) {
+          try {
+            t.stop();
+          } catch {
+            // Ja parada.
+          }
+        }
+      }
+    };
+  }, []);
+
+  const alternarMicrofone = useCallback(async () => {
+    const existente = micTrackRef.current;
+    if (existente && existente.readyState === 'live') {
+      const proximo = !existente.enabled;
+      existente.enabled = proximo;
+      setMicrofoneAtivo(proximo);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+        video: false,
+      });
+      const faixa = stream.getAudioTracks()[0];
+      if (!faixa) {
+        setErro('Nenhum microfone disponível.');
+        return;
+      }
+      micStreamRef.current = stream;
+      micTrackRef.current = faixa;
+      faixa.addEventListener('ended', () => {
+        micTrackRef.current = null;
+        micStreamRef.current = null;
+        setMicrofoneAtivo(false);
+        void chamada.definirMicrofone(null, null);
+      });
+      await chamada.definirMicrofone(faixa, stream);
+      setMicrofoneAtivo(true);
+    } catch (falha) {
+      setErro(`Não foi possível acessar o microfone: ${mensagemDe(falha)}`);
+    }
+  }, [chamada]);
 
   const transmitirTela = useCallback(
     async (qualidadeId: string, comAudio: boolean) => {
@@ -49,7 +162,8 @@ export function useLocalCapture(chamada: Chamada): UsoDeCaptura {
             qualidade,
             aoCair: (motivo) => setErro(motivo),
           });
-          await chamada.publicar('screen', `Tela - ${qualidade.rotulo}`, stream, qualidade);
+          const id = await chamada.publicar('screen', `Tela - ${qualidade.rotulo}`, stream, qualidade);
+          telaAndroidIdRef.current = id;
         } catch (falha) {
           setErro(`Não foi possível compartilhar a tela: ${mensagemDe(falha)}`);
         }
@@ -84,27 +198,79 @@ export function useLocalCapture(chamada: Chamada): UsoDeCaptura {
         stream,
         qualidade,
       );
-      if (!comAudio) return;
+      telaLocalRef.current = { id: idPublicado, videoTrack: faixaDeVideo };
+      faixaDeVideo.addEventListener('ended', () => {
+        if (telaLocalRef.current?.id === idPublicado) {
+          telaLocalRef.current = null;
+        }
+        somTelaTrackRef.current = null;
+        encerrarSomTelaRef.current?.();
+        encerrarSomTelaRef.current = null;
+        setSomTelaAtivo(false);
+      });
+      if (!comAudio) {
+        setSomTelaAtivo(false);
+        return;
+      }
 
-      // O video ja esta no ar; o audio entra quando abrir. Esperar por ele
-      // aqui atrasaria a imagem em segundos, e a captura por processo demora
-      // justamente porque precisa achar as sessoes de audio a excluir.
+      // O video ja esta no ar; o audio entra quando abrir.
       void (async () => {
         try {
           const { faixa, encerrar } = await abrirAudioDoSistema();
+          somTelaTrackRef.current = faixa;
+          encerrarSomTelaRef.current = encerrar;
           await chamada.anexarFaixa(idPublicado, faixa);
+          setSomTelaAtivo(true);
 
-          const limpar = () => encerrar();
+          const limpar = () => {
+            if (somTelaTrackRef.current === faixa) {
+              somTelaTrackRef.current = null;
+              setSomTelaAtivo(false);
+            }
+            encerrar();
+          };
           faixa.addEventListener('ended', limpar);
           faixaDeVideo.addEventListener('ended', limpar);
         } catch {
-          // Sem o AudioCapture.exe no ar, segue so o video. E o caso de quem
-          // roda pelo navegador, e continua sendo uma transmissao valida.
+          setSomTelaAtivo(false);
         }
       })();
     },
     [chamada],
   );
+
+  const alternarSomTela = useCallback(async () => {
+    const faixaAtual = somTelaTrackRef.current;
+    if (faixaAtual && faixaAtual.readyState === 'live') {
+      const proximo = !faixaAtual.enabled;
+      faixaAtual.enabled = proximo;
+      setSomTelaAtivo(proximo);
+      return;
+    }
+
+    const telaAtiva = telaLocalRef.current;
+    if (!telaAtiva || telaAtiva.videoTrack.readyState !== 'live') return;
+
+    try {
+      const { faixa, encerrar } = await abrirAudioDoSistema();
+      somTelaTrackRef.current = faixa;
+      encerrarSomTelaRef.current = encerrar;
+      await chamada.anexarFaixa(telaAtiva.id, faixa);
+      setSomTelaAtivo(true);
+
+      const limpar = () => {
+        if (somTelaTrackRef.current === faixa) {
+          somTelaTrackRef.current = null;
+          setSomTelaAtivo(false);
+        }
+        encerrar();
+      };
+      faixa.addEventListener('ended', limpar);
+      telaAtiva.videoTrack.addEventListener('ended', limpar);
+    } catch {
+      setErro('Não foi possível ativar o som do computador agora.');
+    }
+  }, [chamada]);
 
   const abrirSeletorDeCamera = useCallback(async () => {
     try {
@@ -148,6 +314,11 @@ export function useLocalCapture(chamada: Chamada): UsoDeCaptura {
     limparErro: useCallback(() => setErro(''), []),
     cameras,
     fecharSeletorDeCamera: useCallback(() => setCameras(null), []),
+    microfoneAtivo,
+    alternarMicrofone,
+    encerrarMicrofone,
+    somTelaAtivo,
+    alternarSomTela,
     transmitirTela,
     abrirSeletorDeCamera,
     transmitirCamera,

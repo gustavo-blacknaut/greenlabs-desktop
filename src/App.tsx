@@ -2,8 +2,7 @@
 //
 // Este arquivo NAO contem logica de WebRTC, de captura, de localStorage nem de
 // IPC. Tudo isso mora nos hooks; aqui so se decide o que aparece e quem chama
-// o que. Era um componente de 1522 linhas com 45 useState, e a maior parte
-// disso nao era interface - era a chamada inteira embolada com o desenho.
+// o que.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -22,8 +21,20 @@ import { useHospedagem as useHosting } from '@/hooks/useHosting';
 import { pararTelaAndroid, useLocalCapture } from '@/hooks/useLocalCapture';
 import { usePreferencias as usePreferences } from '@/hooks/usePreferences';
 
-import { CameraIcon, CloseIcon, GearIcon, LogOutIcon, MonitorIcon, PlugIcon, RadioIcon, SplitIcon, UsersIcon } from '@/icons';
-import type { FonteDeTela, ProcessoEmExecucao } from '@/types/bridge';
+import {
+  CameraIcon,
+  CloseIcon,
+  GearIcon,
+  LogOutIcon,
+  MicIcon,
+  MicOffIcon,
+  MonitorIcon,
+  PlugIcon,
+  RadioIcon,
+  SplitIcon,
+  UsersIcon,
+} from '@/icons';
+import { dentroDoElectron, type FonteDeTela, type ProcessoEmExecucao } from '@/types/bridge';
 import type { IdDeCartao } from '@/types/domain';
 
 type AbaMovel = 'palco' | 'transmissoes' | 'usuarios';
@@ -34,20 +45,38 @@ const ABAS_MOVEIS = [
   { id: 'usuarios', rotulo: 'Pessoas', Icone: UsersIcon },
 ] as const satisfies readonly { id: AbaMovel; rotulo: string; Icone: unknown }[];
 
+function useEhMobile(): boolean {
+  const [ehMobile, setEhMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 720 : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 720px)');
+    const aoMudar = (e: MediaQueryListEvent) => setEhMobile(e.matches);
+    setEhMobile(mq.matches);
+    mq.addEventListener('change', aoMudar);
+    return () => mq.removeEventListener('change', aoMudar);
+  }, []);
+
+  return ehMobile;
+}
+
 export default function App() {
   const { preferencias, definir, restaurarFabrica } = usePreferences();
+  const ehMobile = useEhMobile();
 
-  // Servidor e sala em uso agora, que podem diferir do padrao gravado: trocar
-  // de servidor para uma chamada nao muda o que abre da proxima vez.
+  // Servidor, sala e senha em uso agora, que podem diferir do padrao gravado.
   const [servidor, setServidor] = useState(preferencias.servidorPadrao);
   const [sala, setSala] = useState(preferencias.salaPadrao);
-  const [qualidadeId, setQualidadeId] = useState('1080p30');
+  const [senha, setSenha] = useState(preferencias.senhaPadrao);
 
   const [configAberta, setConfigAberta] = useState(false);
   const [fontes, setFontes] = useState<FonteDeTela[] | null>(null);
   const [processos, setProcessos] = useState<ProcessoEmExecucao[]>([]);
   const [painelEncolhido, setPainelEncolhido] = useState(false);
   const [abaMovel, setAbaMovel] = useState<AbaMovel>('palco');
+  const [divisaoMovel, setDivisaoMovel] = useState<1 | 2>(1);
   const [avisoAoVivo, setAvisoAoVivo] = useState(true);
   const [copiado, setCopiado] = useState('');
 
@@ -60,6 +89,8 @@ export default function App() {
     aoEncerrarTelaLocal: pararTelaAndroid,
   });
   const captura = useLocalCapture(chamada);
+
+  const qualidadeId = preferencias.qualidadeId;
 
   // ------------------------------------------------------------------ efeitos
 
@@ -77,8 +108,7 @@ export default function App() {
   }, [configAberta]);
 
   // A acao "Sair da chamada" da notificacao do Android precisa chegar aqui
-  // mesmo quando nao foi esta tela que iniciou a transmissao: a notificacao
-  // sobrevive enquanto a captura existir.
+  // mesmo quando nao foi esta tela que iniciou a transmissao.
   useEffect(() => {
     if (!window.greenlabsMobile) return;
     window.__glLeaveCall = chamada.desconectar;
@@ -102,8 +132,7 @@ export default function App() {
     };
   }, [chamada.desconectar]);
 
-  // O aviso de erro some sozinho: um banner vermelho parado na tela vira
-  // parte do cenario e para de ser lido.
+  // O aviso de erro de captura some sozinho.
   useEffect(() => {
     if (!captura.erro) return;
     const t = setTimeout(captura.limparErro, 5000);
@@ -118,8 +147,7 @@ export default function App() {
       setCopiado(valor);
       setTimeout(() => setCopiado(''), 1500);
     } catch {
-      // Area de transferencia negada. O endereco continua na tela para copiar
-      // com o teclado.
+      // Area de transferencia negada.
     }
   }, []);
 
@@ -127,17 +155,15 @@ export default function App() {
     (url: string, novaSala: string) => {
       definir('servidorPadrao', url);
       definir('salaPadrao', novaSala);
+      definir('senhaPadrao', senha);
     },
-    [definir],
+    [definir, senha],
   );
 
-  const escolherFonte = useCallback(
-    (id: string) => {
-      window.greenlabsPicker?.chooseSource(id);
-      setFontes(null);
-    },
-    [],
-  );
+  const escolherFonte = useCallback((id: string) => {
+    window.greenlabsPicker?.chooseSource(id);
+    setFontes(null);
+  }, []);
 
   const transmitirTela = useCallback(() => {
     setAvisoAoVivo(true);
@@ -151,14 +177,29 @@ export default function App() {
     [chamada],
   );
 
+  const entrar = useCallback(() => {
+    chamada.conectar(servidor, sala, senha);
+  }, [chamada, servidor, sala, senha]);
+
   // ------------------------------------------------------------------ derivados
 
   const transmitindoMinhaTela = chamada.transmissoes.some(
     (t) => t.local && t.tipo === 'screen',
   );
+  const transmitindoMinhaCamera = chamada.transmissoes.some(
+    (t) => t.local && t.tipo === 'camera',
+  );
+  const conectando =
+    chamada.estadoConexao === 'conectando' || chamada.estadoConexao === 'reconectando';
 
-  // O palco mostra so o que cabe nas divisoes escolhidas, comecando pela ativa.
-  const divisoes = preferencias.colunasDaGrade;
+  // No celular, o palco usa 1 slot por padrao para nao desperdicarmos metade
+  // da tela num slot vazio; se houver 2+ transmissoes, permite alternar 1/2.
+  const divisoes = ehMobile
+    ? divisaoMovel === 2 && chamada.transmissoes.length > 1
+      ? 2
+      : 1
+    : preferencias.colunasDaGrade;
+
   const ordenadas = [...chamada.transmissoes].sort((a, b) =>
     a.id === chamada.ativaId ? -1 : b.id === chamada.ativaId ? 1 : 0,
   );
@@ -171,18 +212,26 @@ export default function App() {
     chamada.pingsDaSala,
   );
 
+  const erroVisivel = captura.erro || chamada.erroConexao;
+  const limparErroVisivel = () => {
+    if (captura.erro) captura.limparErro();
+    if (chamada.erroConexao) chamada.limparErroConexao();
+  };
+
   if (!preferencias.jaPassouPelaAbertura) {
     return (
       <main className="shell single-layout">
         <TitleBar />
         <Onboarding
-          aoConcluir={({ nome, servidor: url, sala: novaSala }) => {
+          aoConcluir={({ nome, servidor: url, sala: novaSala, senha: novaSenha }) => {
             definir('nome', nome);
             definir('servidorPadrao', url);
             definir('salaPadrao', novaSala);
+            definir('senhaPadrao', novaSenha);
             definir('jaPassouPelaAbertura', true);
             setServidor(url);
             setSala(novaSala);
+            setSenha(novaSenha);
           }}
         />
       </main>
@@ -222,8 +271,11 @@ export default function App() {
           aoMudarServidor={setServidor}
           sala={sala}
           aoMudarSala={setSala}
+          senha={senha}
+          aoMudarSenha={setSenha}
           qualidadeId={qualidadeId}
-          aoMudarQualidade={setQualidadeId}
+          aoMudarQualidade={(id) => definir('qualidadeId', id)}
+          ehMobile={ehMobile}
           processos={processos}
           hospedagem={hospedagem}
           copiado={copiado}
@@ -254,23 +306,56 @@ export default function App() {
 
         <TopBar
           conectado={chamada.conectado}
+          estadoConexao={chamada.estadoConexao}
+          modoSfu={chamada.modoSfu}
           sala={sala}
           pessoas={pessoas.length}
           pingMs={chamada.pingMs}
           divisoes={divisoes}
           aoMudarDivisoes={(quantas) => definir('colunasDaGrade', quantas)}
           podeTransmitirTela={captura.podeTransmitirTela}
+          podeSomTela={dentroDoElectron()}
+          transmitindoTela={transmitindoMinhaTela}
+          transmitindoCamera={transmitindoMinhaCamera}
+          microfoneAtivo={captura.microfoneAtivo}
+          somTelaAtivo={captura.somTelaAtivo}
           aoTransmitirTela={transmitirTela}
           aoAdicionarCamera={() => void captura.abrirSeletorDeCamera()}
+          aoAlternarMicrofone={() => void captura.alternarMicrofone()}
+          aoAlternarSomTela={() => void captura.alternarSomTela()}
           aoAbrirConfiguracao={() => setConfigAberta(true)}
-          aoEntrar={() => chamada.conectar(servidor, sala)}
+          aoEntrar={entrar}
           aoSair={chamada.desconectar}
         />
 
-        {captura.erro && (
-          <div className="error-banner">
-            <span>{captura.erro}</span>
-            <button className="live-banner-close" onClick={captura.limparErro} title="Fechar">
+        {/* No celular, o seletor segmentado fica logo abaixo da TopBar para
+            liberar a parte inferior para um único dock compacto. */}
+        <nav className="mobile-segmented" aria-label="Seções">
+          {ABAS_MOVEIS.map(({ id, rotulo, Icone }) => {
+            const quantos =
+              id === 'transmissoes'
+                ? chamada.transmissoes.length
+                : id === 'usuarios'
+                  ? pessoas.length
+                  : 0;
+            return (
+              <button
+                key={id}
+                className={`mobile-seg-btn ${abaMovel === id ? 'active' : ''}`}
+                onClick={() => setAbaMovel(id)}
+              >
+                <Icone size={14} />
+                <span>{rotulo}</span>
+                {quantos > 0 && <span className="mobile-seg-badge">{quantos}</span>}
+              </button>
+            );
+          })}
+        </nav>
+
+        {erroVisivel && (
+          <div className="error-banner" role="alert">
+            <span>{erroVisivel}</span>
+            <button className="live-banner-close" onClick={limparErroVisivel} title="Fechar">
               <CloseIcon size={13} />
             </button>
           </div>
@@ -282,12 +367,15 @@ export default function App() {
         >
           <Stage
             visiveis={noPalco}
+            totalTransmissoes={chamada.transmissoes.length}
             divisoes={divisoes}
+            ehMobile={ehMobile}
             ativaId={chamada.ativaId}
             painelEncolhido={painelEncolhido}
             aoExpandirPainel={() => setPainelEncolhido(false)}
             emTelaCheia={telaCheia.ativa}
             aoAlternarTelaCheia={() => void telaCheia.alternar()}
+            aoAlternarDivisaoMovel={() => setDivisaoMovel((v) => (v === 1 ? 2 : 1))}
             aoEscolher={chamada.escolherAtiva}
             aoAlternarOculta={chamada.alternarOculta}
             ancora={palco}
@@ -299,73 +387,73 @@ export default function App() {
             ativaId={chamada.ativaId}
             encolhido={painelEncolhido}
             aoAlternarEncolhido={() => setPainelEncolhido((v) => !v)}
-            aoEscolher={chamada.escolherAtiva}
+            aoEscolher={(id) => {
+              chamada.escolherAtiva(id);
+              if (ehMobile) setAbaMovel('palco');
+            }}
             aoEncerrar={encerrar}
             aoMudarVolume={chamada.ajustarVolume}
             aoAlternarOculta={chamada.alternarOculta}
           />
         </div>
 
-        {/* Só no telefone: os controles do topo ficam fora do alcance do
-            polegar numa tela alta. Estes espelham os principais. */}
-        <div className="mobile-actions">
+        {/* Dock único e compacto no celular: todos os controles essenciais
+            ao alcance do polegar, sem empilhar duas barras. */}
+        <div className="mobile-dock">
           {captura.podeTransmitirTela && (
-            <button className="mobile-action-btn" onClick={transmitirTela}>
-              <MonitorIcon size={17} />
+            <button
+              className={`mobile-dock-btn ${transmitindoMinhaTela ? 'active-live' : ''}`}
+              onClick={transmitirTela}
+              aria-label="Transmitir tela"
+            >
+              <MonitorIcon size={18} />
               <span>Tela</span>
             </button>
           )}
           <button
-            className="mobile-action-btn"
+            className={`mobile-dock-btn ${transmitindoMinhaCamera ? 'active-cam' : ''}`}
             onClick={() => void captura.abrirSeletorDeCamera()}
+            aria-label="Câmera"
           >
-            <CameraIcon size={17} />
+            <CameraIcon size={18} />
             <span>Câmera</span>
           </button>
-          <button className="mobile-action-btn" onClick={() => setConfigAberta(true)}>
-            <GearIcon size={17} />
+          <button
+            className={`mobile-dock-btn ${captura.microfoneAtivo ? 'active-mic' : ''}`}
+            onClick={() => void captura.alternarMicrofone()}
+            aria-label={captura.microfoneAtivo ? 'Silenciar microfone' : 'Ativar microfone'}
+          >
+            {captura.microfoneAtivo ? <MicIcon size={18} /> : <MicOffIcon size={18} />}
+            <span>{captura.microfoneAtivo ? 'Mic' : 'Mudo'}</span>
+          </button>
+          <button
+            className="mobile-dock-btn"
+            onClick={() => setConfigAberta(true)}
+            aria-label="Configuração"
+          >
+            <GearIcon size={18} />
             <span>Config</span>
           </button>
-          {chamada.conectado ? (
-            <button className="mobile-action-btn danger" onClick={chamada.desconectar}>
-              <LogOutIcon size={17} />
-              <span>Sair</span>
+          {chamada.conectado || conectando ? (
+            <button
+              className="mobile-dock-btn danger"
+              onClick={chamada.desconectar}
+              aria-label="Sair"
+            >
+              <LogOutIcon size={18} />
+              <span>{conectando ? 'Parar' : 'Sair'}</span>
             </button>
           ) : (
             <button
-              className="mobile-action-btn join"
-              onClick={() => chamada.conectar(servidor, sala)}
+              className="mobile-dock-btn join"
+              onClick={entrar}
+              aria-label="Entrar"
             >
-              <PlugIcon size={17} />
+              <PlugIcon size={18} />
               <span>Entrar</span>
             </button>
           )}
         </div>
-
-        <nav className="mobile-nav">
-          {ABAS_MOVEIS.map(({ id, rotulo, Icone }) => {
-            const quantos =
-              id === 'transmissoes'
-                ? chamada.transmissoes.length
-                : id === 'usuarios'
-                  ? pessoas.length
-                  : 0;
-            return (
-              <button
-                key={id}
-                className={`mobile-nav-btn ${abaMovel === id ? 'active' : ''}`}
-                onClick={() => setAbaMovel(id)}
-              >
-                <span className="mobile-nav-icon">
-                  <Icone size={19} />
-                  {quantos > 0 && <span className="mobile-nav-badge">{quantos}</span>}
-                </span>
-                <span className="mobile-nav-label">{rotulo}</span>
-              </button>
-            );
-          })}
-        </nav>
-
       </section>
     </main>
   );
