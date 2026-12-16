@@ -1,7 +1,7 @@
 {
   "name": "greenlabs",
   "productName": "GreenLabs",
-  "version": "0.4.7",
+  "version": "0.5.0",
   "description": "GreenLabs Live Streaming Engine",
   "author": {
     "name": "GreenLabs",
@@ -46,7 +46,13 @@
       "package.json"
     ],
     "extraResources": [
-      { "from": "release/server", "to": "server", "filter": ["greenlabs-signaling*"] }
+      {
+        "from": "release/server",
+        "to": "server",
+        "filter": [
+          "greenlabs-signaling*"
+        ]
+      }
     ],
     "win": {
       "icon": "build/icon.ico",
