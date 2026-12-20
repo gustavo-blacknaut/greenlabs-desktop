@@ -101,11 +101,6 @@ function ehTelaCompacta(): boolean {
   return window.innerWidth <= 720 || Boolean((window as { greenlabsMobile?: unknown }).greenlabsMobile);
 }
 
-function lerNumero(chave: string, padrao: number): number {
-  const numero = Number(ler(chave));
-  return Number.isFinite(numero) && numero > 0 ? numero : padrao;
-}
-
 function lerServidores(): ServidorSalvo[] {
   const padrao: ServidorSalvo[] = [
     { url: SERVIDOR_PADRAO, sala: SALA_PADRAO, rotulo: 'Local' },
@@ -131,6 +126,8 @@ function nomeSugerido(): string {
 
 export function carregarPreferencias(): Preferencias {
   const compacto = ehTelaCompacta();
+  const porta = Number(ler(CHAVES.portaDeHospedagem));
+  const colunas = Number(ler(CHAVES.colunasDaGrade));
   return {
     nome: lerTexto(CHAVES.nome, nomeSugerido()),
     servidorPadrao: lerTexto(CHAVES.servidorPadrao, SERVIDOR_PADRAO),
@@ -142,9 +139,9 @@ export function carregarPreferencias(): Preferencias {
     transmitirAudio: lerBooleanoLigadoPadrao(CHAVES.transmitirAudio),
     modoDeFiltro: ler(CHAVES.modoDeFiltro) === 'whitelist' ? 'whitelist' : 'blacklist',
     aplicativosExcluidos: lerTexto(CHAVES.aplicativosExcluidos, EXCLUSOES_PADRAO),
-    portaDeHospedagem: lerNumero(CHAVES.portaDeHospedagem, 25640),
+    portaDeHospedagem: Number.isInteger(porta) && porta > 0 && porta <= 65535 ? porta : 25640,
     tunelDeHospedagem: lerBooleanoDesligadoPadrao(CHAVES.tunelDeHospedagem),
-    colunasDaGrade: lerNumero(CHAVES.colunasDaGrade, compacto ? 1 : 2),
+    colunasDaGrade: [1, 2, 4].includes(colunas) ? colunas : compacto ? 1 : 2,
     jaPassouPelaAbertura: lerBooleanoDesligadoPadrao(CHAVES.jaPassouPelaAbertura),
   };
 }
