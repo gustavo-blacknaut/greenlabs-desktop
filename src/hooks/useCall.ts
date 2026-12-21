@@ -895,13 +895,23 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
     if (timerDeReconexao.current) clearTimeout(timerDeReconexao.current);
     setEstadoConexao('desconectado');
     setModoSfuAtivo(false);
+    if (intervaloDePing.current) clearInterval(intervaloDePing.current);
     ws.current?.close();
   }, []);
 
   const conectar = useCallback(
     (servidor: string, sala: string, senha?: string, reconexao = false) => {
       const url = normalizarServidor(servidor);
-      if (!url) return;
+      let soquete: WebSocket;
+      try {
+        const destino = new URL(url);
+        if (/\s|%20/i.test(destino.hostname)) throw new TypeError();
+        soquete = new WebSocket(destino);
+      } catch {
+        setErroConexao('Endereço de servidor inválido.');
+        return;
+      }
+      if (timerDeReconexao.current) clearTimeout(timerDeReconexao.current);
 
       const senhaLimpa = senha?.trim() || undefined;
       dadosDaConexao.current = { servidor, sala, senha: senhaLimpa };
@@ -914,7 +924,6 @@ export function useChamada({ nome, aoEncerrarTelaLocal }: OpcoesDaChamada): Cham
       ws.current?.close();
       if (intervaloDePing.current) clearInterval(intervaloDePing.current);
 
-      const soquete = new WebSocket(url);
       ws.current = soquete;
 
       soquete.onopen = () => {
