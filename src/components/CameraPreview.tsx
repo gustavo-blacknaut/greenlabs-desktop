@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface PropsDaPrevia {
   deviceId?: string;
@@ -13,54 +13,63 @@ interface PropsDaPrevia {
  */
 export default function CameraPreview({ deviceId }: PropsDaPrevia) {
   const ref = useRef<HTMLVideoElement>(null);
+  const [estado, setEstado] = useState<'abrindo' | 'pronta' | 'erro'>('abrindo');
   const stream = useRef<MediaStream | null>(null);
 
   useEffect(() => {
-    let cancelado = false;
+    let versao = 0;
+    const video = ref.current;
 
     const parar = () => {
-      for (const faixa of stream.current?.getTracks() ?? []) {
-        try {
-          faixa.stop();
-        } catch {
-          // Faixa ja encerrada; nao ha o que parar.
-        }
-      }
+      versao++;
+      stream.current?.getTracks().forEach((faixa) => faixa.stop());
       stream.current = null;
+      if (video) video.srcObject = null;
     };
 
-    parar();
-    navigator.mediaDevices
-      .getUserMedia({
-        video: { deviceId: deviceId ? { exact: deviceId } : undefined },
-        audio: false,
-      })
-      .then((nova) => {
-        // A troca pode ter acontecido enquanto a permissao era pedida. Sem
-        // esta checagem sobrariam duas cameras ligadas.
-        if (cancelado) {
-          for (const faixa of nova.getTracks()) {
-            try {
-              faixa.stop();
-            } catch {
-              // Idem.
-            }
-          }
+    const atualizar = async () => {
+      parar();
+      if (document.hidden || document.documentElement.hasAttribute('data-oculta') || !video) return;
+      const pedido = versao;
+      setEstado('abrindo');
+      try {
+        const nova = await navigator.mediaDevices.getUserMedia({
+          video: { deviceId: deviceId ? { exact: deviceId } : undefined },
+          audio: false,
+        });
+        if (pedido !== versao) {
+          nova.getTracks().forEach((faixa) => faixa.stop());
           return;
         }
         stream.current = nova;
-        if (ref.current) ref.current.srcObject = nova;
-      })
-      .catch(() => {
-        // Camera negada ou em uso por outro programa. A previa fica preta, e
-        // quem escolheu ve que aquele aparelho nao serve.
-      });
+        video.srcObject = nova;
+        nova.getVideoTracks()[0]?.addEventListener('ended', () => {
+          if (pedido === versao) setEstado('erro');
+        }, { once: true });
+        setEstado('pronta');
+      } catch {
+        if (pedido === versao) setEstado('erro');
+      }
+    };
 
+    document.addEventListener('visibilitychange', atualizar);
+    window.addEventListener('greenlabs:visibilidade', atualizar);
+    void atualizar();
     return () => {
-      cancelado = true;
+      document.removeEventListener('visibilitychange', atualizar);
+      window.removeEventListener('greenlabs:visibilidade', atualizar);
       parar();
     };
   }, [deviceId]);
 
-  return <video ref={ref} className="camera-preview-video" autoPlay playsInline muted />;
+  return (
+    <>
+      <video ref={ref} className="camera-preview-video" autoPlay playsInline muted />
+      {estado !== 'pronta' && (
+        <span className="preview-status" role="status">
+          {estado === 'abrindo' ? 'Abrindo câmera…' : 'Câmera indisponível. Confira a permissão ou escolha outra câmera.'}
+        </span>
+      )}
+    </>
+  );
 }

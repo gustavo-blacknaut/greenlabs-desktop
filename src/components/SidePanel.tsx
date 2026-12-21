@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import StreamCard from '@/components/StreamCard';
 import { ExpandIcon, MonitorIcon, ShrinkIcon, UsersIcon } from '@/icons';
 import type { IdDeCartao, Participante, Transmissao } from '@/types/domain';
@@ -120,27 +121,76 @@ export default function SidePanel({
               <UsersIcon size={14} />
               <span>Pessoas ({pessoas.length})</span>
             </div>
-            <div className="user-list scrollable-area">
-              {pessoas.map((pessoa) => (
-                <div className="user-row-card" key={pessoa.chave}>
-                  <div className="user-avatar-circle">
-                    {pessoa.nome.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div className="user-name-label">
-                    <strong>{pessoa.nome}</strong>
-                    {pessoa.souEu && <span className="tag-you">(Você)</span>}
-                  </div>
-                  {pessoa.pingMs > 0 && (
-                    <div className="user-ping-pill" title={`Ping: ${pessoa.pingMs}ms`}>
-                      {pessoa.pingMs}ms
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+            <ListaPessoas pessoas={pessoas} />
           </section>
         </div>
       )}
     </aside>
+  );
+}
+
+const PASSO = 56;
+const MARGEM = 4;
+
+function ListaPessoas({ pessoas }: { pessoas: PessoaNaLista[] }) {
+  const lista = useRef<HTMLDivElement>(null);
+  const [janela, setJanela] = useState({ topo: 0, altura: 0 });
+  const virtual = pessoas.length > 40;
+
+  useLayoutEffect(() => {
+    const painel = lista.current;
+    if (!painel || !virtual) return;
+    let quadro = 0;
+    const medir = () => {
+      quadro = 0;
+      const topo = Math.floor(painel.scrollTop / PASSO);
+      const altura = Math.ceil(painel.clientHeight / PASSO);
+      setJanela((anterior) =>
+        anterior.topo === topo && anterior.altura === altura ? anterior : { topo, altura },
+      );
+    };
+    const agendar = () => {
+      if (!quadro) quadro = requestAnimationFrame(medir);
+    };
+    const observer = new ResizeObserver(agendar);
+    observer.observe(painel);
+    painel.addEventListener('scroll', agendar, { passive: true });
+    medir();
+    return () => {
+      cancelAnimationFrame(quadro);
+      observer.disconnect();
+      painel.removeEventListener('scroll', agendar);
+    };
+  }, [virtual]);
+
+  const topo = Math.min(janela.topo, Math.max(0, pessoas.length - janela.altura));
+  const inicio = virtual ? Math.max(0, topo - MARGEM) : 0;
+  const fim = virtual ? Math.min(pessoas.length, topo + janela.altura + MARGEM) : pessoas.length;
+
+  return (
+    <div ref={lista} className="user-list scrollable-area" role="list" aria-label="Pessoas" tabIndex={0}>
+      <div className="user-rows" role="presentation" style={{
+        paddingTop: inicio * PASSO,
+        paddingBottom: (pessoas.length - fim) * PASSO,
+      }}>
+        {pessoas.slice(inicio, fim).map((pessoa, indice) => (
+          <div className="user-row-card" key={pessoa.chave} role="listitem"
+            aria-posinset={inicio + indice + 1} aria-setsize={pessoas.length}>
+            <div className="user-avatar-circle">
+              {pessoa.nome.slice(0, 2).toUpperCase()}
+            </div>
+            <div className="user-name-label">
+              <strong>{pessoa.nome}</strong>
+              {pessoa.souEu && <span className="tag-you">(Você)</span>}
+            </div>
+            {pessoa.pingMs > 0 && (
+              <div className="user-ping-pill" title={`Ping: ${pessoa.pingMs}ms`}>
+                {pessoa.pingMs}ms
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

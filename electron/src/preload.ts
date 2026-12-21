@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 // A ponte entre a interface e o processo principal.
 //
 // O que aparece aqui e TUDO que a interface consegue fazer fora do navegador.
@@ -9,6 +10,13 @@
 // o compilador cobra do lado do React.
 
 import { contextBridge, ipcRenderer } from 'electron';
+
+ipcRenderer.on('greenlabs:oculta', (_, oculta: boolean) => {
+  const raiz = document.documentElement;
+  if (!raiz || raiz.hasAttribute('data-oculta') === oculta) return;
+  raiz.toggleAttribute('data-oculta', oculta);
+  window.dispatchEvent(new Event('greenlabs:visibilidade'));
+});
 
 contextBridge.exposeInMainWorld('lightCall', {
   isElectron: true,

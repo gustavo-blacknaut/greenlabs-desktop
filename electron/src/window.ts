@@ -24,8 +24,8 @@ export function criarJanela(): BrowserWindow {
   const janela = new BrowserWindow({
     width: 1320,
     height: 820,
-    minWidth: 980,
-    minHeight: 620,
+    minWidth: 760,
+    minHeight: 480,
     backgroundColor: '#0b0e14',
     title: 'GreenLabs',
     icon: iconeDoAplicativo(),
@@ -49,6 +49,14 @@ export function criarJanela(): BrowserWindow {
   });
 
   principal = janela;
+  const avisarVisibilidade = () => {
+    janela.webContents.send('greenlabs:oculta', janela.isMinimized() || !janela.isVisible());
+  };
+  janela.on('hide', avisarVisibilidade);
+  janela.on('show', avisarVisibilidade);
+  janela.on('minimize', avisarVisibilidade);
+  janela.on('restore', avisarVisibilidade);
+  janela.webContents.on('did-finish-load', avisarVisibilidade);
   janela.once('ready-to-show', () => janela.show());
 
   // A barra de titulo desenhada por nos precisa saber se esta maximizada para

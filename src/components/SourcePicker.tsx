@@ -1,5 +1,5 @@
-import type { MouseEvent as ReactMouseEvent } from 'react';
-import { useEffect, useState } from 'react';
+import PickerDialog from '@/components/PickerDialog';
+import { useState } from 'react';
 
 import { AppWindowIcon, CloseIcon, MonitorIcon } from '@/icons';
 import type { FonteDeTela, IdDeFonte } from '@/types/bridge';
@@ -29,90 +29,73 @@ export default function SourcePicker({
 }: Props) {
   const [aba, setAba] = useState<Aba>('telas');
 
-  useEffect(() => {
-    const aoTeclar = (evento: KeyboardEvent) => {
-      if (evento.key === 'Escape') aoCancelar();
-    };
-    window.addEventListener('keydown', aoTeclar);
-    return () => window.removeEventListener('keydown', aoTeclar);
-  }, [aoCancelar]);
-
   const telas = fontes.filter((f) => f.id.startsWith('screen:'));
   const janelas = fontes.filter((f) => !f.id.startsWith('screen:'));
   const visiveis = aba === 'telas' ? telas : janelas;
 
-  // Sem isto, clicar dentro do modal fecharia junto com o clique no fundo.
-  const naoPropagar = (evento: ReactMouseEvent) => evento.stopPropagation();
-
   return (
-    <div className="picker-overlay" onClick={aoCancelar}>
-      <div
-        className="picker-modal wide"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Escolha o que transmitir"
-        onClick={naoPropagar}
-      >
-        <div className="modal-head">
-          <div className="modal-head-text">
-            <span className="modal-head-icon">
-              <MonitorIcon size={19} />
-            </span>
-            <div>
-              <h3>Escolha o que transmitir</h3>
-              <p>Separado entre telas inteiras e janelas de aplicativos.</p>
-            </div>
+    <PickerDialog titulo="Escolha o que transmitir" aoFechar={aoCancelar} amplo>
+      <div className="modal-head">
+        <div className="modal-head-text">
+          <span className="modal-head-icon">
+            <MonitorIcon size={19} />
+          </span>
+          <div>
+            <h3>Escolha o que transmitir</h3>
+            <p>Separado entre telas inteiras e janelas de aplicativos.</p>
           </div>
-          <button className="icon-btn" onClick={aoCancelar}>
-            <CloseIcon size={17} />
-          </button>
+        </div>
+        <button className="icon-btn" aria-label="Fechar" onClick={aoCancelar}>
+          <CloseIcon size={17} />
+        </button>
+      </div>
+
+      <div className="tab-row">
+        <button
+          className={`tab-btn ${aba === 'telas' ? 'active' : ''}`}
+          aria-pressed={aba === 'telas'}
+          onClick={() => setAba('telas')}
+        >
+          <MonitorIcon size={15} /> <span>Telas ({telas.length})</span>
+        </button>
+        <button
+          className={`tab-btn ${aba === 'janelas' ? 'active' : ''}`}
+          aria-pressed={aba === 'janelas'}
+          onClick={() => setAba('janelas')}
+        >
+          <AppWindowIcon size={15} /> <span>Aplicativos ({janelas.length})</span>
+        </button>
+      </div>
+
+      <div className="modal-body">
+        <div className="picker-grid">
+          {visiveis.map((fonte) => (
+            <button
+              key={fonte.id}
+              className="picker-card"
+              onClick={() => aoEscolher(fonte.id)}
+            >
+              <img src={fonte.thumbnail} loading="lazy" decoding="async" alt="" />
+              <span>{fonte.name}</span>
+            </button>
+          ))}
+          {visiveis.length === 0 && (
+            <div className="empty-list">Nada encontrado nessa categoria.</div>
+          )}
         </div>
 
-        <div className="tab-row">
-          <button
-            className={`tab-btn ${aba === 'telas' ? 'active' : ''}`}
-            onClick={() => setAba('telas')}
-          >
-            <MonitorIcon size={15} /> <span>Telas ({telas.length})</span>
+        <div className="audio-option">
+          <button type="button" className="check-row" role="switch" aria-checked={comAudio} onClick={aoAlternarAudio}>
+            <span className={`switch ${comAudio ? 'on' : ''}`} />
+            Compartilhar som do computador
           </button>
-          <button
-            className={`tab-btn ${aba === 'janelas' ? 'active' : ''}`}
-            onClick={() => setAba('janelas')}
-          >
-            <AppWindowIcon size={15} /> <span>Aplicativos ({janelas.length})</span>
-          </button>
-        </div>
-
-        <div className="modal-body">
-          <div className="picker-grid">
-            {visiveis.map((fonte) => (
-              <button
-                key={fonte.id}
-                className="picker-card"
-                onClick={() => aoEscolher(fonte.id)}
-              >
-                <img src={fonte.thumbnail} alt={fonte.name} />
-                <span>{fonte.name}</span>
-              </button>
-            ))}
-            {visiveis.length === 0 && (
-              <div className="empty-list">Nada encontrado nessa categoria.</div>
-            )}
-          </div>
-
-          <div className="audio-option">
-            <label className="check-row" onClick={aoAlternarAudio}>
-              <span className={`switch ${comAudio ? 'on' : ''}`} />
-              Compartilhar som do computador
-            </label>
-            <p className="hint">
-              {comAudio
-                ? 'O som do computador vai junto, sem o Discord.'
-                : 'Só a imagem, sem nenhum som do computador.'}
-            </p>
-          </div>
+          <p className="hint">
+            {comAudio
+              ? 'O som do computador vai junto, sem o Discord.'
+              : 'Só a imagem, sem nenhum som do computador.'}
+          </p>
         </div>
       </div>
-    </div>
+    </PickerDialog>
   );
 }
