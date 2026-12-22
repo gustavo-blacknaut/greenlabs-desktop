@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: gustavo-blacknaut/greenlabs-server
-          ref: v0.3.9
+          ref: v0.4.1
           path: release/server-source
       - uses: actions/setup-go@v5
         with:
@@ -34,7 +34,7 @@ jobs:
           nome=greenlabs-signaling
           if [ "$RUNNER_OS" = Windows ]; then nome="$nome.exe"; fi
           cd release/server-source
-          CGO_ENABLED=0 go build -trimpath -ldflags '-s -w -X main.versao=v0.3.9' -o "../server/$nome" ./src
+          CGO_ENABLED=0 go build -trimpath -ldflags '-s -w -X main.versao=v0.4.1' -o "../server/$nome" ./src
       - run: npm run build
       - name: Windows
         if: runner.os == 'Windows'
