@@ -7,6 +7,7 @@
 import { app, ipcMain, shell } from 'electron';
 
 import { ajustarSessoesDeAudio, listarProcessos, type OpcoesDeExclusao } from './audio';
+import { registrarSenha } from './senha';
 import { atualizarMenu } from './tray';
 import { janelaPrincipal } from './window';
 import { responderEscolha } from './picker';
@@ -19,6 +20,7 @@ function comAJanela(acao: (janela: Electron.BrowserWindow) => void): void {
 }
 
 export function registrarCanais(): void {
+  registrarSenha();
   // --------------------------------------------------------------- aplicativo
 
   ipcMain.handle('greenlabs:get-version', () => app.getVersion());

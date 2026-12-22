@@ -133,7 +133,11 @@ declare global {
     // Marca de que estamos dentro do Electron. No navegador nao existe, e e
     // por isso que os quatro sao opcionais: a interface roda nos dois lugares
     // e precisa perguntar antes de usar.
-    lightCall?: { isElectron: true };
+    lightCall?: { isElectron: true; senha(valor?: string): Promise<string> };
+    senhaAndroid?: {
+      postMessage(dados: string): void;
+      onmessage: ((evento: MessageEvent<string>) => void) | null;
+    };
     greenlabsPicker?: PonteDeEscolha;
     greenlabsAudio?: PonteDeAudio;
     greenlabsApp?: PonteDoAplicativo;

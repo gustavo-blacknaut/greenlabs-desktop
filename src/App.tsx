@@ -34,6 +34,7 @@ import {
   SplitIcon,
   UsersIcon,
 } from '@/icons';
+import { salvarSenha } from '@/lib/senha';
 import { dentroDoElectron, type FonteDeTela, type ProcessoEmExecucao } from '@/types/bridge';
 import type { IdDeCartao } from '@/types/domain';
 
@@ -62,14 +63,24 @@ function useEhMobile(): boolean {
   return ehMobile;
 }
 
-export default function App() {
+export default function App({ senhaInicial, avisoInicial }: { senhaInicial: string; avisoInicial: string }) {
   const { preferencias, definir, restaurarFabrica } = usePreferences();
   const ehMobile = useEhMobile();
 
   // Servidor, sala e senha em uso agora, que podem diferir do padrao gravado.
   const [servidor, setServidor] = useState(preferencias.servidorPadrao);
   const [sala, setSala] = useState(preferencias.salaPadrao);
-  const [senha, setSenha] = useState(preferencias.senhaPadrao);
+  const [senha, setSenha] = useState(senhaInicial);
+  const [avisoSenha, setAvisoSenha] = useState(avisoInicial);
+
+  const guardarSenha = useCallback((valor: string, url: string, salaAlvo: string) => {
+    void salvarSenha(valor, url, salaAlvo).then(
+      () => setAvisoSenha(''),
+      () => setAvisoSenha(valor
+        ? 'Não foi possível salvar a senha. A senha usada nesta sessão pode ser diferente da salva.'
+        : 'Não foi possível apagar a senha salva. Tente novamente.'),
+    );
+  }, []);
 
   const [configAberta, setConfigAberta] = useState(false);
   const [fontes, setFontes] = useState<FonteDeTela[] | null>(null);
@@ -155,9 +166,9 @@ export default function App() {
     (url: string, novaSala: string) => {
       definir('servidorPadrao', url);
       definir('salaPadrao', novaSala);
-      definir('senhaPadrao', senha);
+      guardarSenha(url === servidor && novaSala === sala ? senha : '', url, novaSala);
     },
-    [definir, senha],
+    [definir, guardarSenha, sala, senha, servidor],
   );
 
   const escolherFonte = useCallback((id: string) => {
@@ -212,8 +223,9 @@ export default function App() {
     chamada.pingsDaSala,
   );
 
-  const erroVisivel = captura.erro || chamada.erroConexao;
+  const erroVisivel = captura.erro || chamada.erroConexao || avisoSenha;
   const limparErroVisivel = () => {
+    if (erroVisivel === avisoSenha) setAvisoSenha('');
     if (captura.erro) captura.limparErro();
     if (chamada.erroConexao) chamada.limparErroConexao();
   };
@@ -222,12 +234,13 @@ export default function App() {
     return (
       <main className="shell single-layout">
         <TitleBar />
+        {avisoSenha && <div className="error-banner" role="alert">{avisoSenha}</div>}
         <Onboarding
           aoConcluir={({ nome, servidor: url, sala: novaSala, senha: novaSenha }) => {
             definir('nome', nome);
             definir('servidorPadrao', url);
             definir('salaPadrao', novaSala);
-            definir('senhaPadrao', novaSenha);
+            guardarSenha(novaSenha, url, novaSala);
             definir('jaPassouPelaAbertura', true);
             setServidor(url);
             setSala(novaSala);
@@ -268,9 +281,15 @@ export default function App() {
           preferencias={preferencias}
           definir={definir}
           servidor={servidor}
-          aoMudarServidor={setServidor}
+          aoMudarServidor={(valor) => {
+            if (valor !== servidor) setSenha('');
+            setServidor(valor);
+          }}
           sala={sala}
-          aoMudarSala={setSala}
+          aoMudarSala={(valor) => {
+            if (valor !== sala) setSenha('');
+            setSala(valor);
+          }}
           senha={senha}
           aoMudarSenha={setSenha}
           qualidadeId={qualidadeId}
@@ -281,7 +300,11 @@ export default function App() {
           copiado={copiado}
           aoCopiar={(valor) => void copiar(valor)}
           aoSalvarComoPadrao={salvarComoPadrao}
-          aoRestaurarFabrica={restaurarFabrica}
+          aoRestaurarFabrica={() => {
+            guardarSenha('', '', '');
+            setSenha('');
+            restaurarFabrica();
+          }}
           aoFechar={() => setConfigAberta(false)}
         />
       )}

@@ -20,6 +20,7 @@ ipcRenderer.on('greenlabs:oculta', (_, oculta: boolean) => {
 
 contextBridge.exposeInMainWorld('lightCall', {
   isElectron: true,
+  senha: (valor?: string) => ipcRenderer.invoke('greenlabs:senha', valor),
 });
 
 contextBridge.exposeInMainWorld('greenlabsPicker', {

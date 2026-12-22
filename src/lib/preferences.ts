@@ -29,7 +29,6 @@ export interface Preferencias {
   nome: string;
   servidorPadrao: string;
   salaPadrao: string;
-  senhaPadrao: string;
   qualidadeId: string;
   servidores: ServidorSalvo[];
   aceleracaoDeHardware: boolean;
@@ -46,7 +45,6 @@ const CHAVES = {
   nome: 'greenlabs:userName',
   servidorPadrao: 'greenlabs:defaultServer',
   salaPadrao: 'greenlabs:defaultRoom',
-  senhaPadrao: 'greenlabs:defaultPassword',
   qualidadeId: 'greenlabs:quality',
   servidores: 'greenlabs:servers',
   aceleracaoDeHardware: 'greenlabs:hwAccel',
@@ -132,7 +130,6 @@ export function carregarPreferencias(): Preferencias {
     nome: lerTexto(CHAVES.nome, nomeSugerido()),
     servidorPadrao: lerTexto(CHAVES.servidorPadrao, SERVIDOR_PADRAO),
     salaPadrao: lerTexto(CHAVES.salaPadrao, SALA_PADRAO),
-    senhaPadrao: ler(CHAVES.senhaPadrao) ?? '',
     qualidadeId: lerTexto(CHAVES.qualidadeId, compacto ? '720p30' : '1080p30'),
     servidores: lerServidores(),
     aceleracaoDeHardware: lerBooleanoLigadoPadrao(CHAVES.aceleracaoDeHardware),
